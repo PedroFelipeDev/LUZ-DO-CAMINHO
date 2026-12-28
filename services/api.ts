@@ -2,49 +2,42 @@ import { supabase } from './supabase';
 
 
 
-export const toggleFavorite = async (verseRef: string, text: string): Promise<boolean> => {
-    const { data: { session } } = await supabase.auth.getSession();
-    if (!session?.user) {
-        console.warn("User not logged in, cannot toggle favorite");
-        return false;
+export class NotSignedInError extends Error {
+    constructor() {
+        super('Not signed in');
+        this.name = 'NotSignedInError';
     }
+}
 
-    // Check if exists
+/** Every write needs a user: failing loudly keeps callers from reporting false success. */
+const requireUserId = async (): Promise<string> => {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session?.user) throw new NotSignedInError();
+    return session.user.id;
+};
+
+export const toggleFavorite = async (verseRef: string, text: string): Promise<'added' | 'removed'> => {
+    const userId = await requireUserId();
+
     const { data: existing, error } = await supabase
         .from('favorites')
         .select('id')
-        .eq('user_id', session.user.id)
+        .eq('user_id', userId)
         .eq('verse_ref', verseRef)
         .maybeSingle();
-
-    if (error) {
-        console.error("Error checking favorite:", error);
-        // Don't throw, just return false/failure
-        return false;
-    }
+    if (error) throw error;
 
     if (existing) {
-        // Remove
-        const { error: deleteError } = await supabase
-            .from('favorites')
-            .delete()
-            .eq('id', existing.id);
-
+        const { error: deleteError } = await supabase.from('favorites').delete().eq('id', existing.id);
         if (deleteError) throw deleteError;
-        return false;
-    } else {
-        // Add
-        const { error: insertError } = await supabase
-            .from('favorites')
-            .insert({
-                user_id: session.user.id,
-                verse_ref: verseRef,
-                text: text
-            });
-
-        if (insertError) throw insertError;
-        return true;
+        return 'removed';
     }
+
+    const { error: insertError } = await supabase
+        .from('favorites')
+        .insert({ user_id: userId, verse_ref: verseRef, text });
+    if (insertError) throw insertError;
+    return 'added';
 };
 
 export const checkFavorite = async (verseRef: string): Promise<boolean> => {
@@ -79,10 +72,7 @@ export const getAllFavorites = async (): Promise<Favorite[]> => {
         .eq('user_id', session.user.id)
         .order('created_at', { ascending: false });
 
-    if (error) {
-        console.error("Error fetching favorites:", error);
-        return [];
-    }
+    if (error) throw error;
     return data as Favorite[];
 };
 
@@ -97,41 +87,45 @@ export interface Note {
     updated_at?: string;
 }
 
-export const saveNote = async (bookAbbrev: string, chapterIndex: number, text: string): Promise<boolean> => {
-    const { data: { session } } = await supabase.auth.getSession();
-    if (!session?.user) {
-        console.warn("User not logged in, cannot save note");
-        return false;
+/** Saves the chapter note; saving blank text removes it. */
+export const saveNote = async (bookAbbrev: string, chapterIndex: number, text: string): Promise<void> => {
+    const userId = await requireUserId();
+
+    if (!text.trim()) {
+        const { error } = await supabase
+            .from('notes')
+            .delete()
+            .eq('user_id', userId)
+            .eq('book_abbrev', bookAbbrev)
+            .eq('chapter_index', chapterIndex);
+        if (error) throw error;
+        return;
     }
 
     const { error } = await supabase
         .from('notes')
         .upsert({
-            user_id: session.user.id,
+            user_id: userId,
             book_abbrev: bookAbbrev,
             chapter_index: chapterIndex,
             text: text,
             updated_at: new Date().toISOString()
         }, { onConflict: 'user_id,book_abbrev,chapter_index' });
-
-    if (error) {
-        console.error("Error saving note:", error);
-        throw error;
-    }
-    return true;
+    if (error) throw error;
 };
 
+/** Throws when the read fails: an empty result must only ever mean "no note yet". */
 export const getNote = async (bookAbbrev: string, chapterIndex: number): Promise<string> => {
-    const { data: { session } } = await supabase.auth.getSession();
-    if (!session?.user) return "";
+    const userId = await requireUserId();
 
-    const { data } = await supabase
+    const { data, error } = await supabase
         .from('notes')
         .select('text')
-        .eq('user_id', session.user.id)
+        .eq('user_id', userId)
         .eq('book_abbrev', bookAbbrev)
         .eq('chapter_index', chapterIndex)
         .maybeSingle();
+    if (error) throw error;
 
     return data?.text || "";
 };
@@ -146,10 +140,7 @@ export const getAllNotes = async (): Promise<Note[]> => {
         .eq('user_id', session.user.id)
         .order('updated_at', { ascending: false });
 
-    if (error) {
-        console.error("Error fetching notes:", error);
-        return [];
-    }
+    if (error) throw error;
     return data as Note[];
 };
 
@@ -182,6 +173,9 @@ export const saveChatMessage = async (role: 'user' | 'model', text: string): Pro
     return true;
 };
 
+/** Most recent messages sent to the model and shown on load. */
+export const CHAT_HISTORY_LIMIT = 50;
+
 export const getChatHistory = async (): Promise<ChatMessage[]> => {
     const { data: { session } } = await supabase.auth.getSession();
     if (!session?.user) return [];
@@ -190,14 +184,13 @@ export const getChatHistory = async (): Promise<ChatMessage[]> => {
         .from('chat_messages')
         .select('*')
         .eq('user_id', session.user.id)
-        .order('created_at', { ascending: true })
-        .limit(50); // Limit to last 50 messages for context window management
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: false })
+        .limit(CHAT_HISTORY_LIMIT);
 
-    if (error) {
-        console.error("Error fetching chat history:", error);
-        return [];
-    }
-    return data as ChatMessage[];
+    if (error) throw error;
+    // Newest rows were selected; display and model context need oldest first.
+    return (data as ChatMessage[]).reverse();
 };
 
 // --- STATS ---
@@ -245,6 +238,9 @@ export const getProfileStats = async (): Promise<ProfileStats> => {
         supabase.from('notes').select('id', { count: 'exact', head: true }).eq('user_id', session.user.id),
         supabase.from('reading_logs').select('read_date').eq('user_id', session.user.id).order('read_date', { ascending: false }).limit(30)
     ]);
+
+    const failed = favRes.error || noteRes.error || logRes.error;
+    if (failed) throw failed;
 
     // Calculate Streak
     let streak = 0;

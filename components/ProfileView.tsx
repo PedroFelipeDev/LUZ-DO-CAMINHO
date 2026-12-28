@@ -3,9 +3,32 @@ import { supabase } from '../services/supabase';
 import { getProfileStats, ProfileStats } from '../services/api';
 import AuthView from './AuthView';
 
+/** Crops the centre square of the picture and returns a small JPEG data URL. */
+const resizeAvatar = (file: File): Promise<string> =>
+    new Promise((resolve, reject) => {
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+            URL.revokeObjectURL(url);
+            const canvas = document.createElement('canvas');
+            canvas.width = canvas.height = 150;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return reject(new Error('Canvas unavailable'));
+            const side = Math.min(img.width, img.height);
+            ctx.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 150, 150);
+            resolve(canvas.toDataURL('image/jpeg', 0.85));
+        };
+        img.onerror = () => {
+            URL.revokeObjectURL(url);
+            reject(new Error('Unreadable image'));
+        };
+        img.src = url;
+    });
+
 const ProfileView: React.FC = () => {
     const [user, setUser] = useState<any>(null);
     const [loading, setLoading] = useState(true);
+    const [statsFailed, setStatsFailed] = useState(false);
     const [stats, setStats] = useState<ProfileStats>({ favoritesCount: 0, notesCount: 0, streakDays: 0 });
 
     const [settingsOpen, setSettingsOpen] = useState(false);
@@ -66,10 +89,13 @@ const ProfileView: React.FC = () => {
     useEffect(() => {
         if (user) {
             getProfileStats()
-                .then(setStats)
+                .then(result => {
+                    setStats(result);
+                    setStatsFailed(false);
+                })
                 .catch(err => {
                     console.error("Failed to load profile stats", err);
-                    // Keep default 0 stats - no broken UI
+                    setStatsFailed(true);
                 });
         }
     }, [user]);
@@ -98,51 +124,22 @@ const ProfileView: React.FC = () => {
 
         setUpdatingAvatar(true);
         try {
-            // Read file as Base64 Data URL
-            const reader = new FileReader();
-            reader.onload = async (event) => {
-                const img = new Image();
-                img.onload = async () => {
-                    // Create canvas to resize and crop square to 150x150
-                    const canvas = document.createElement('canvas');
-                    canvas.width = 150;
-                    canvas.height = 150;
-                    const ctx = canvas.getContext('2d');
-                    if (ctx) {
-                        // Crop square from center of the image
-                        const minDim = Math.min(img.width, img.height);
-                        const sx = (img.width - minDim) / 2;
-                        const sy = (img.height - minDim) / 2;
-                        ctx.drawImage(img, sx, sy, minDim, minDim, 0, 0, 150, 150);
-                        
-                        // Compress to efficient JPEG (usually ~8KB)
-                        const compressedBase64 = canvas.toDataURL('image/jpeg', 0.85);
-                        
-                        // Save base64 directly in Supabase User Metadata
-                        const { error } = await supabase.auth.updateUser({
-                            data: { avatar_url: compressedBase64 }
-                        });
-                        if (error) throw error;
+            const avatar = await resizeAvatar(file);
+            const { error } = await supabase.auth.updateUser({ data: { avatar_url: avatar } });
+            if (error) throw error;
 
-                        setAvatarInput(compressedBase64);
-                        setUser(prev => ({
-                            ...prev,
-                            user_metadata: {
-                                ...prev.user_metadata,
-                                avatar_url: compressedBase64
-                            }
-                        }));
-                        alert("Foto de perfil atualizada com sucesso!");
-                    }
-                };
-                img.src = event.target?.result as string;
-            };
-            reader.readAsDataURL(file);
-        } catch (error: any) {
+            setAvatarInput(avatar);
+            setUser((prev: any) => ({
+                ...prev,
+                user_metadata: { ...prev.user_metadata, avatar_url: avatar }
+            }));
+            alert("Foto de perfil atualizada com sucesso!");
+        } catch (error) {
             console.error(error);
-            alert(`Erro ao processar imagem: ${error.message || error}`);
+            alert("Não foi possível usar esta imagem. Escolha um arquivo PNG, JPG ou WEBP.");
         } finally {
             setUpdatingAvatar(false);
+            e.target.value = "";
         }
     };
 
@@ -232,11 +229,11 @@ const ProfileView: React.FC = () => {
                     {/* Stats */}
                     <div className="grid grid-cols-2 gap-4 w-full">
                         <div className="bg-white dark:bg-white/5 rounded-2xl p-4 border border-gray-100 dark:border-white/10 text-center shadow-sm">
-                            <p className="text-3xl font-bold text-[#1c1a0d] dark:text-[#fcfbf8] mb-1">{stats.streakDays}</p>
+                            <p className="text-3xl font-bold text-[#1c1a0d] dark:text-[#fcfbf8] mb-1">{statsFailed ? '–' : stats.streakDays}</p>
                             <p className="text-xs text-gray-500 dark:text-[#fcfbf8]/60 uppercase tracking-widest">Dias Consecutivos</p>
                         </div>
                         <div className="bg-white dark:bg-white/5 rounded-2xl p-4 border border-gray-100 dark:border-white/10 text-center shadow-sm">
-                            <p className="text-3xl font-bold text-[#1c1a0d] dark:text-[#fcfbf8] mb-1">{stats.favoritesCount}</p>
+                            <p className="text-3xl font-bold text-[#1c1a0d] dark:text-[#fcfbf8] mb-1">{statsFailed ? '–' : stats.favoritesCount}</p>
                             <p className="text-xs text-gray-500 dark:text-[#fcfbf8]/60 uppercase tracking-widest">Favoritos</p>
                         </div>
                     </div>

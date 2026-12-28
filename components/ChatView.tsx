@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Message } from '../types';
 import { sendMessageStream, initChatSession } from '../services/geminiService';
 import { GenerateContentResponse } from "@google/genai";
-import { saveChatMessage, getChatHistory, saveNote, toggleFavorite } from '../services/api';
+import { saveChatMessage, getChatHistory, saveNote, toggleFavorite, NotSignedInError } from '../services/api';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { supabase } from '../services/supabase';
@@ -18,6 +18,7 @@ const ChatView: React.FC = () => {
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [isHistoryLoaded, setIsHistoryLoaded] = useState(false);
+  const [historyFailed, setHistoryFailed] = useState(false);
   const [userAvatar, setUserAvatar] = useState<string | null>(null);
   const [openSaveMenuId, setOpenSaveMenuId] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -30,7 +31,11 @@ const ChatView: React.FC = () => {
         setUserAvatar(session.user.user_metadata?.avatar_url || session.user.user_metadata?.picture || null);
       }
 
-      const history = await getChatHistory();
+      const history = await getChatHistory().catch(error => {
+        console.error('Failed to load chat history', error);
+        setHistoryFailed(true);
+        return [];
+      });
       if (history.length > 0) {
         const formattedMessages: Message[] = history.map(msg => ({
           id: msg.id?.toString() || Date.now().toString() + Math.random(),
@@ -136,7 +141,9 @@ const ChatView: React.FC = () => {
       }
     } catch (err) {
       console.error(err);
-      alert('Erro ao salvar resposta.');
+      alert(err instanceof NotSignedInError
+        ? 'Você precisa estar logado para salvar respostas. Vá ao Perfil para entrar.'
+        : 'Erro ao salvar resposta.');
     }
     setOpenSaveMenuId(null);
   };
@@ -162,6 +169,11 @@ const ChatView: React.FC = () => {
 
       {/* Chat Area */}
       <main className="flex-1 overflow-y-auto p-4 space-y-6 pb-48">
+        {historyFailed && (
+          <p role="status" className="text-center text-xs text-gray-600 dark:text-gray-300">
+            Não foi possível carregar as conversas anteriores. Elas continuam salvas.
+          </p>
+        )}
         {messages.map((msg) => (
           <div key={msg.id} className={`flex items-end gap-3 ${msg.role === 'user' ? 'justify-end' : ''}`}>
             {msg.role === 'model' && (

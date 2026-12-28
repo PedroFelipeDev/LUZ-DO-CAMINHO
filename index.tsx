@@ -1,6 +1,8 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
+import ErrorBoundary from './components/ErrorBoundary';
+import { isSupabaseConfigured } from './services/supabase';
 
 const rootElement = document.getElementById('root');
 if (!rootElement) {
@@ -10,6 +12,14 @@ if (!rootElement) {
 const root = ReactDOM.createRoot(rootElement);
 root.render(
   <React.StrictMode>
-    <App />
+    {isSupabaseConfigured ? (
+      <ErrorBoundary>
+        <App />
+      </ErrorBoundary>
+    ) : (
+      <p role="alert" style={{ padding: '2rem', textAlign: 'center' }}>
+        O aplicativo está sem configuração de acesso. Avise o responsável pelo site.
+      </p>
+    )}
   </React.StrictMode>
 );

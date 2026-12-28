@@ -22,8 +22,6 @@ const FALLBACK_ENTRIES: JournalEntry[] = [
 
 export const getWeeklyEntries = async (): Promise<JournalEntry[]> => {
     try {
-        const { data: { session } } = await supabase.auth.getSession();
-
         // Fetch published devotionals
         const { data, error } = await supabase
             .from('devotionals')

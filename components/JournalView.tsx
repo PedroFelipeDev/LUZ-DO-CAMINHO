@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { Tab } from '../types';
 import { getAllNotes, Note, getAllFavorites, Favorite } from '../services/api';
 import { getBible, BibleBook } from '../services/bibleService';
+import { referenceToNavKey } from '../services/references';
+import LoadError from './LoadError';
 
 interface JournalViewProps {
   onNavigate?: (tab: Tab) => void;
@@ -10,6 +12,8 @@ interface JournalViewProps {
 const JournalView: React.FC<JournalViewProps> = ({ onNavigate }) => {
   const [activeTab, setActiveTab] = useState<'NOTES' | 'SAVED'>('NOTES');
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [reloadCount, setReloadCount] = useState(0);
   const [localNotes, setLocalNotes] = useState<Note[]>([]);
   const [localVerseNotes, setLocalVerseNotes] = useState<{ key: string; ref: string; text: string }[]>([]);
   const [localFavorites, setLocalFavorites] = useState<Favorite[]>([]);
@@ -25,6 +29,7 @@ const JournalView: React.FC<JournalViewProps> = ({ onNavigate }) => {
   // Fetch data based on selected tab
   useEffect(() => {
     let isMounted = true;
+    setLoadFailed(false);
 
     const loadNotes = async () => {
       setLoading(true);
@@ -53,8 +58,7 @@ const JournalView: React.FC<JournalViewProps> = ({ onNavigate }) => {
       } catch (error) {
         console.error("Failed to load notes", error);
         if (isMounted) {
-          setLocalNotes([]);
-          setLocalVerseNotes([]);
+          setLoadFailed(true);
         }
       } finally {
         if (isMounted) setLoading(false);
@@ -68,7 +72,7 @@ const JournalView: React.FC<JournalViewProps> = ({ onNavigate }) => {
         if (isMounted) setLocalFavorites(favorites);
       } catch (error) {
         console.error("Failed to load favorites", error);
-        if (isMounted) setLocalFavorites([]);
+        if (isMounted) setLoadFailed(true);
       } finally {
         if (isMounted) setLoading(false);
       }
@@ -91,7 +95,7 @@ const JournalView: React.FC<JournalViewProps> = ({ onNavigate }) => {
       isMounted = false;
       window.removeEventListener('verse-notes-updated', handleSync);
     };
-  }, [activeTab]);
+  }, [activeTab, reloadCount]);
 
   const handleNoteClick = (note: Note) => {
     // Navigate to the note's book and chapter
@@ -102,44 +106,20 @@ const JournalView: React.FC<JournalViewProps> = ({ onNavigate }) => {
     }
   };
 
-  const handleVerseNoteClick = (vkey: string) => {
-    // Navigate to the note's book and chapter (vkey is like "gn-0-1")
-    const parts = vkey.split('-');
-    if (parts.length >= 2) {
-      const navKey = `${parts[0]}-${parts[1]}`;
-      localStorage.setItem('pending_nav_chapter', navKey);
-      if (onNavigate) {
-        onNavigate(Tab.READING);
-      }
-    }
+  const openInReader = (navKey: string) => {
+    localStorage.setItem('pending_nav_chapter', navKey);
+    onNavigate?.(Tab.READING);
   };
 
+  // Verse note keys already are navigation keys, such as "gn-0-1"
+  const handleVerseNoteClick = (vkey: string) => openInReader(vkey);
+
   const handleFavoriteClick = (fav: Favorite) => {
-    // Parse the reference (e.g. "Gênesis 1" or "1 João 3")
-    // Match the text before the last number, and the last number
-    const match = fav.verse_ref.match(/(.+)\s+(\d+)$/);
-    if (match && bible.length > 0) {
-      const bookName = match[1].trim().toLowerCase();
-      const chapterNum = parseInt(match[2], 10);
-
-      // Find book matching name or abbrev
-      const book = bible.find(
-        b => b.name.toLowerCase() === bookName || b.abbrev.toLowerCase() === bookName
-      );
-
-      if (book) {
-        // Build Vite Reader Deep Link key: bookAbbrev-chapterIndex (0-indexed)
-        const navKey = `${book.abbrev}-${chapterNum - 1}`;
-        localStorage.setItem('pending_nav_chapter', navKey);
-        if (onNavigate) {
-          onNavigate(Tab.READING);
-        }
-      } else {
-        console.warn("Could not find matching book for:", bookName);
-      }
+    const navKey = referenceToNavKey(fav.verse_ref, bible);
+    if (navKey) {
+      openInReader(navKey);
     } else {
-      // Fallback: just open reader if parser fails
-      if (onNavigate) onNavigate(Tab.READING);
+      alert("Não foi possível localizar esta passagem na Bíblia.");
     }
   };
 
@@ -198,8 +178,15 @@ const JournalView: React.FC<JournalViewProps> = ({ onNavigate }) => {
       <main className="flex-1 pt-20 pb-32 max-w-2xl mx-auto px-6 w-full overflow-y-auto custom-scrollbar">
         <div className="space-y-4 pt-4">
           
+          {loadFailed && !loading && (
+            <LoadError
+              message="Não foi possível carregar seu diário. Seus registros continuam salvos."
+              onRetry={() => setReloadCount(n => n + 1)}
+            />
+          )}
+
           {/* Notes Tab View */}
-          {activeTab === 'NOTES' && (
+          {!loadFailed && activeTab === 'NOTES' && (
             loading ? (
               <div className="flex justify-center py-20">
                 <div className="animate-spin rounded-full h-8 w-8 border-t-2 border-b-2 border-primary"></div>
@@ -290,7 +277,7 @@ const JournalView: React.FC<JournalViewProps> = ({ onNavigate }) => {
           )}
 
           {/* Saved Tab View (Favorites) */}
-          {activeTab === 'SAVED' && (
+          {!loadFailed && activeTab === 'SAVED' && (
             loading ? (
               <div className="flex justify-center py-20">
                 <div className="animate-spin rounded-full h-8 w-8 border-t-2 border-b-2 border-primary"></div>

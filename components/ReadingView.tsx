@@ -1,14 +1,9 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { toggleFavorite, saveNote, getNote, logReading, checkFavorite } from '../services/api';
 import { supabase } from '../services/supabase';
-
-// ... (imports remain the same, just adding saveNote, getNote)
-
-// ...
-
-
-
-import { getBible, BibleBook } from '../services/bibleService';
+import { getBible, isNewTestament, BibleBook } from '../services/bibleService';
+import { formatReference, parseNavKey } from '../services/references';
+import LoadError from './LoadError';
 
 interface RenderedChapter {
   bookAbbrev: string;
@@ -17,6 +12,14 @@ interface RenderedChapter {
   verses: string[];
   key: string; // Unique key for rendering (e.g., "gn-0")
 }
+
+const createChapterObject = (book: BibleBook, chapterIdx: number): RenderedChapter => ({
+  bookAbbrev: book.abbrev,
+  bookName: book.name || book.abbrev,
+  chapterIndex: chapterIdx,
+  verses: book.chapters[chapterIdx],
+  key: `${book.abbrev}-${chapterIdx}`
+});
 
 type ModalStep = 'BOOKS' | 'CHAPTERS' | 'VERSES';
 
@@ -34,13 +37,13 @@ const formatAbbrev = (abbrev: string): string => {
   return abbrev.charAt(0).toUpperCase() + abbrev.slice(1);
 };
 
-const isNewTestament = (abbrev: string): boolean => {
-  const ntAbbrevs = [
-    'mt', 'mc', 'lc', 'jo', 'at', 'rm', '1co', '2co', 'gl', 'ef', 'fp', 'cl', 
-    '1ts', '2ts', '1tm', '2tm', 'tt', 'fm', 'hb', 'tg', '1pe', '2pe', '1jo', 
-    '2jo', '3jo', 'jd', 'ap'
-  ];
-  return ntAbbrevs.includes(abbrev.toLowerCase());
+const checkAuth = async (): Promise<boolean> => {
+  const { data } = await supabase.auth.getSession();
+  if (!data.session) {
+    alert("Você precisa estar logado para realizar esta ação. Vá ao Perfil para entrar.");
+    return false;
+  }
+  return true;
 };
 
 export interface SelectedVerseInfo {
@@ -63,7 +66,8 @@ const VerseParagraph: React.FC<{
   chapterIndex: number;
   isHighlighted: boolean;
   hasNote: boolean;
-}> = ({ verseKey, verse, vIdx, fontSize, isSelected, isSelectionActive, onToggleSelection, bookName, chapterIndex, isHighlighted, hasNote }) => {
+  isFlashing: boolean;
+}> = ({ verseKey, verse, vIdx, fontSize, isFlashing, isSelected, isSelectionActive, onToggleSelection, bookName, chapterIndex, isHighlighted, hasNote }) => {
   const timerRef = useRef<any>(null);
 
   const startPress = (e: React.MouseEvent | React.TouchEvent) => {
@@ -122,6 +126,8 @@ const VerseParagraph: React.FC<{
       className={`transition-all duration-300 rounded px-2.5 py-1.5 relative cursor-pointer select-none ${
         isSelected 
           ? 'bg-primary/25 border-l-4 border-primary pl-4' 
+          : isFlashing
+            ? 'bg-primary/20'
           : isHighlighted
             ? 'bg-yellow-200/40 dark:bg-yellow-500/15 border-l-4 border-yellow-400/70 pl-4 shadow-sm'
             : 'hover:bg-gray-100/50 dark:hover:bg-white/5'
@@ -157,7 +163,8 @@ const ChapterSection: React.FC<{
   isSelectionMode: boolean;
   highlights: { [key: string]: boolean };
   verseNotes: { [key: string]: { ref: string; text: string } };
-}> = ({ chapter, onAnnotate, fontSize, selectedVerses, onToggleSelection, isSelectionMode, highlights, verseNotes }) => {
+  flashVerseId: string | null;
+}> = ({ chapter, flashVerseId, onAnnotate, fontSize, selectedVerses, onToggleSelection, isSelectionMode, highlights, verseNotes }) => {
   const [isFavorite, setIsFavorite] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -190,7 +197,7 @@ const ChapterSection: React.FC<{
     try {
       const ref = `${chapter.bookName} ${chapter.chapterIndex + 1}`;
       const preview = chapter.verses[0].substring(0, 50) + "...";
-      const newState = await toggleFavorite(ref, preview);
+      const newState = (await toggleFavorite(ref, preview)) === 'added';
       setIsFavorite(newState);
 
       // Dispatch event to update other components (header)
@@ -200,6 +207,7 @@ const ChapterSection: React.FC<{
 
     } catch (error) {
       console.error("Failed to toggle favorite", error);
+      alert("Não foi possível atualizar o favorito. Tente novamente.");
     } finally {
       setIsLoading(false);
     }
@@ -229,15 +237,6 @@ const ChapterSection: React.FC<{
         alert("Erro ao copiar para área de transferência.");
       }
     }
-  };
-
-  const checkAuth = async () => {
-    const { data } = await supabase.auth.getSession();
-    if (!data.session) {
-      alert("Você precisa estar logado para realizar esta ação. Vá ao Perfil para entrar.");
-      return false;
-    }
-    return true;
   };
 
   const handleFavoriteAction = async () => {
@@ -289,6 +288,7 @@ const ChapterSection: React.FC<{
               chapterIndex={chapter.chapterIndex}
               isHighlighted={isHighlighted}
               hasNote={hasNote}
+              isFlashing={flashVerseId === `verse-${verseKey}`}
             />
           );
         })}
@@ -438,6 +438,12 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
   const topSentinelRef = useRef<HTMLDivElement>(null);
   const bottomSentinelRef = useRef<HTMLDivElement>(null);
   const isFetchingRef = useRef(false);
+  const scrollTargetRef = useRef<{ verseId: string | null } | null>(null);
+  const prependAnchorRef = useRef<{ height: number; top: number } | null>(null);
+  const [flashVerseId, setFlashVerseId] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  // Read once per mount: the effect may run twice in development
+  const pendingNavRef = useRef(parseNavKey(localStorage.getItem('pending_nav_chapter')));
 
   // Sync header favorite button with active chapter logic
   useEffect(() => {
@@ -503,28 +509,9 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
   };
 
   const formatSelectedRef = () => {
-    const sorted = Object.values(selectedVerses).sort((a, b) => a.verseNum - b.verseNum);
-    if (sorted.length === 0) return "";
-    const first = sorted[0];
-    const bookAndChapter = `${first.bookName} ${first.chapterNum}`;
-    
-    const nums = sorted.map(v => v.verseNum);
-    const ranges: string[] = [];
-    let start = nums[0];
-    let prev = nums[0];
-    
-    for (let i = 1; i < nums.length; i++) {
-      if (nums[i] === prev + 1) {
-        prev = nums[i];
-      } else {
-        ranges.push(start === prev ? `${start}` : `${start}-${prev}`);
-        start = nums[i];
-        prev = nums[i];
-      }
-    }
-    ranges.push(start === prev ? `${start}` : `${start}-${prev}`);
-    
-    return `${bookAndChapter}:${ranges.join(', ')}`;
+    const infos = Object.values(selectedVerses);
+    if (infos.length === 0) return "";
+    return formatReference(infos[0].bookName, infos[0].chapterNum, infos.map(v => v.verseNum));
   };
 
   const formatSelectedText = () => {
@@ -548,8 +535,7 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
     const text = formatSelectedText();
 
     try {
-      const success = await toggleFavorite(ref, text);
-      if (success) {
+      if ((await toggleFavorite(ref, text)) === 'added') {
         alert(`Versículos salvos com sucesso!\n\nReferência: ${ref}`);
       } else {
         alert("Seleção removida dos salvos.");
@@ -575,8 +561,8 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
     }
 
     const ref = formatSelectedRef();
-    const sortedKeys = Object.keys(selectedVerses).sort();
-    const primaryKey = sortedKeys[0]; // Map note to the first verse key in the selection
+    // The note belongs to the lowest verse number selected
+    const primaryKey = Object.values(selectedVerses).sort((a, b) => a.verseNum - b.verseNum)[0].id;
 
     setActiveVerseNoteKey(primaryKey);
     setActiveVerseNoteRef(ref);
@@ -681,12 +667,12 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
   const handleHeaderBookmark = async () => {
     if (!activeChapterKey) return;
     const chapter = renderedChapters.find(c => c.key === activeChapterKey);
-    if (!chapter) return;
+    if (!chapter || !await checkAuth()) return;
 
     try {
       const ref = `${chapter.bookName} ${chapter.chapterIndex + 1}`;
       const preview = chapter.verses[0].substring(0, 50) + "...";
-      const newState = await toggleFavorite(ref, preview);
+      const newState = (await toggleFavorite(ref, preview)) === 'added';
       setHeaderIsFavorite(newState);
       // Dispatch event to update child components
       window.dispatchEvent(new CustomEvent('favorite-updated', {
@@ -694,84 +680,82 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
       }));
     } catch (error) {
       console.error("Header bookmark failed", error);
+      alert("Não foi possível atualizar o favorito. Tente novamente.");
     }
   };
 
 
-  // --- Initial Load ---
+  // --- Programmatic navigation ---
+  /** Replaces the page with one chapter; the layout effect below then positions the verse. */
+  const showChapter = (book: BibleBook, chapterIdx: number, verse?: number) => {
+    const chapter = createChapterObject(book, chapterIdx);
+    prependAnchorRef.current = null;
+    scrollTargetRef.current = { verseId: verse ? `verse-${chapter.key}-${verse}` : null };
+    setRenderedChapters([chapter]);
+    setActiveChapterKey(chapter.key);
+    setCurrentTitle(`${chapter.bookName} ${chapterIdx + 1}${verse ? `:${verse}` : ''}`);
+    setFlashVerseId(verse ? `verse-${chapter.key}-${verse}` : null);
+  };
+
+  // Scroll corrections run before paint, so inserting chapters never moves what is being read
+  useLayoutEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    const target = scrollTargetRef.current;
+    const anchor = prependAnchorRef.current;
+    if (target) {
+      scrollTargetRef.current = null;
+      const el = target.verseId && document.getElementById(target.verseId);
+      container.scrollTop = el
+        ? container.scrollTop + el.getBoundingClientRect().top - container.getBoundingClientRect().top - container.clientHeight * 0.15
+        : 0;
+    } else if (anchor) {
+      prependAnchorRef.current = null;
+      container.scrollTop = anchor.top + (container.scrollHeight - anchor.height);
+    }
+    isFetchingRef.current = false;
+  }, [renderedChapters]);
+
   useEffect(() => {
-    const loadBible = async () => {
-      try {
-        logReading(); // Register activity for streak
-        const data = await getBible();
-        setBible(data);
+    if (!flashVerseId) return;
+    const timer = setTimeout(() => setFlashVerseId(null), 2000);
+    return () => clearTimeout(timer);
+  }, [flashVerseId]);
 
-        // Check for pending navigation (Deep Link)
-        const pendingKey = localStorage.getItem('pending_nav_chapter');
-        // Check for persisted last read chapter
-        const lastReadKey = localStorage.getItem('last_read_chapter');
+  // --- Initial Load ---
+  const loadBible = useCallback(async () => {
+    setLoadFailed(false);
+    try {
+      const data = await getBible();
+      setBible(data);
 
-        const targetKey = pendingKey || lastReadKey;
+      // A pending deep link wins over the last position read
+      const pending = pendingNavRef.current;
+      const lastRead = parseNavKey(localStorage.getItem('last_read_chapter'));
+      localStorage.removeItem('pending_nav_chapter');
 
-        if (targetKey && data.length > 0) {
-          if (pendingKey) {
-            localStorage.removeItem('pending_nav_chapter');
-          }
-          const parts = targetKey.split('-');
-          if (parts.length === 2) {
-            const bookAbbrev = parts[0];
-            const chapterIdx = parseInt(parts[1], 10);
-
-            if (!isNaN(chapterIdx)) {
-              const book = data.find(b => b.abbrev === bookAbbrev);
-              if (book && book.chapters && book.chapters[chapterIdx]) {
-                const initialChapter: RenderedChapter = {
-                  bookAbbrev: book.abbrev,
-                  bookName: book.name || book.abbrev,
-                  chapterIndex: chapterIdx,
-                  verses: book.chapters[chapterIdx],
-                  key: targetKey
-                };
-                setRenderedChapters([initialChapter]);
-                setActiveChapterKey(initialChapter.key);
-                setCurrentTitle(`${initialChapter.bookName} ${initialChapter.chapterIndex + 1}`);
-                return; // Skip default genesis load
-              }
-            }
-          }
+      for (const target of [pending, lastRead, { bookAbbrev: data[0].abbrev, chapterIndex: 0 }]) {
+        const book = target && data.find(b => b.abbrev === target.bookAbbrev);
+        if (target && book?.chapters[target.chapterIndex]) {
+          showChapter(book, target.chapterIndex, target.verse);
+          return;
         }
-
-        if (data.length > 0) {
-          // Initialize with Genesis 1
-          const gen = data[0];
-          const initialChapter: RenderedChapter = {
-            bookAbbrev: gen.abbrev,
-            bookName: gen.name || gen.abbrev,
-            chapterIndex: 0,
-            verses: gen.chapters[0],
-            key: `${gen.abbrev}-0`
-          };
-          setRenderedChapters([initialChapter]);
-          setActiveChapterKey(initialChapter.key);
-          setCurrentTitle(`${initialChapter.bookName} ${initialChapter.chapterIndex + 1}:1`);
-        }
-      } catch (error) {
-        console.error("Failed to load Bible", error);
       }
-    };
-    loadBible();
+    } catch (error) {
+      console.error("Failed to load Bible", error);
+      setCurrentTitle("Leitura");
+      setLoadFailed(true);
+    }
   }, []);
+
+  useEffect(() => {
+    logReading(); // Register activity for streak
+    loadBible();
+  }, [loadBible]);
 
   // --- Helpers ---
   const getBookByAbbrev = useCallback((abbrev: string) => bible.find(b => b.abbrev === abbrev), [bible]);
-
-  const createChapterObject = (book: BibleBook, chapterIdx: number): RenderedChapter => ({
-    bookAbbrev: book.abbrev,
-    bookName: book.name || book.abbrev,
-    chapterIndex: chapterIdx,
-    verses: book.chapters[chapterIdx],
-    key: `${book.abbrev}-${chapterIdx}`
-  });
 
   // --- Infinite Scroll Logic ---
   const loadPreviousChapter = useCallback(() => {
@@ -796,22 +780,12 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
       isFetchingRef.current = true;
       const newChapter = createChapterObject(prevBook, prevIdx);
 
-      // Preserve scroll position
+      // Remember where the reader was; the layout effect restores it
       const container = containerRef.current;
-      const oldHeight = container?.scrollHeight || 0;
-      const oldTop = container?.scrollTop || 0;
-
+      if (container) {
+        prependAnchorRef.current = { height: container.scrollHeight, top: container.scrollTop };
+      }
       setRenderedChapters(prev => [newChapter, ...prev]);
-
-      // Correction needs to happen after render.
-      // We use requestAnimationFrame to approximate post-render adjustment.
-      requestAnimationFrame(() => {
-        if (container) {
-          const newHeight = container.scrollHeight;
-          container.scrollTop = oldTop + (newHeight - oldHeight);
-          isFetchingRef.current = false;
-        }
-      });
     }
   }, [bible, renderedChapters, getBookByAbbrev]);
 
@@ -837,11 +811,6 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
       isFetchingRef.current = true;
       const newChapter = createChapterObject(nextBook, nextIdx);
       setRenderedChapters(prev => [...prev, newChapter]);
-
-      // Allow some time for render
-      setTimeout(() => {
-        isFetchingRef.current = false;
-      }, 100);
     }
   }, [bible, renderedChapters, getBookByAbbrev]);
 
@@ -930,38 +899,23 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
 
   const handleVerseSelect = (verseIdx: number) => {
     if (selectedBook && selectedChapterIdx !== null) {
-      const newChapter = createChapterObject(selectedBook, selectedChapterIdx);
-      setRenderedChapters([newChapter]);
+      showChapter(selectedBook, selectedChapterIdx, verseIdx + 1);
       setModalOpen(false);
-      setActiveChapterKey(newChapter.key);
-
-      // Scroll to verse after render
-      setTimeout(() => {
-        const verseId = `verse-${newChapter.key}-${verseIdx + 1}`;
-        const el = document.getElementById(verseId);
-        if (el) {
-          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          // Add highlight effect
-          el.classList.add('bg-primary/20');
-          setTimeout(() => el.classList.remove('bg-primary/20'), 2000);
-        }
-      }, 100);
     }
   };
 
   // --- Note Handling ---
   const handleOpenNoteModal = async (chapter: RenderedChapter) => {
-    setActiveNoteChapter(chapter);
-    // Load existing note from Cloud (Supabase)
-    setCurrentNote("Carregando..."); // Optimistic UI
     try {
       const savedNote = await getNote(chapter.bookAbbrev, chapter.chapterIndex);
+      setActiveNoteChapter(chapter);
       setCurrentNote(savedNote);
+      setNoteModalOpen(true);
     } catch (error) {
+      // Never open an empty editor here: saving it would replace the stored note
       console.error("Failed to load note", error);
-      setCurrentNote("");
+      alert("Não foi possível carregar sua anotação. Nada foi alterado. Tente novamente.");
     }
-    setNoteModalOpen(true);
   };
 
   const handleSaveNote = async () => {
@@ -1368,6 +1322,9 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
         <div ref={topSentinelRef} className="h-4 w-full" />
 
         <div className="max-w-2xl mx-auto px-6 py-6 space-y-12">
+          {loadFailed && (
+            <LoadError message="Não foi possível carregar a Bíblia. Verifique sua conexão." onRetry={loadBible} />
+          )}
           {renderedChapters.map((chapter) => (
             <ChapterSection 
               key={chapter.key} 
@@ -1379,6 +1336,7 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
               isSelectionMode={isSelectionMode}
               highlights={highlights}
               verseNotes={verseNotes}
+              flashVerseId={flashVerseId}
             />
           ))}
         </div>

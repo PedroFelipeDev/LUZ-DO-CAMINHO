@@ -28,7 +28,7 @@ export const BOOK_NAMES: { [key: string]: string } = {
     "ed": "Esdras",
     "ne": "Neemias",
     "et": "Ester",
-    "job": "Jó",
+    "jó": "Jó",
     "sl": "Salmos",
     "pv": "Provérbios",
     "ec": "Eclesiastes",
@@ -54,7 +54,7 @@ export const BOOK_NAMES: { [key: string]: string } = {
     "mc": "Marcos",
     "lc": "Lucas",
     "jo": "João",
-    "at": "Atos",
+    "atos": "Atos",
     "rm": "Romanos",
     "1co": "1 Coríntios",
     "2co": "2 Coríntios",
@@ -78,6 +78,14 @@ export const BOOK_NAMES: { [key: string]: string } = {
     "jd": "Judas",
     "ap": "Apocalipse"
 };
+
+const NEW_TESTAMENT = new Set([
+    'mt', 'mc', 'lc', 'jo', 'atos', 'rm', '1co', '2co', 'gl', 'ef', 'fp', 'cl',
+    '1ts', '2ts', '1tm', '2tm', 'tt', 'fm', 'hb', 'tg', '1pe', '2pe', '1jo',
+    '2jo', '3jo', 'jd', 'ap',
+]);
+
+export const isNewTestament = (abbrev: string): boolean => NEW_TESTAMENT.has(abbrev.toLowerCase());
 
 let cachedBible: BibleBook[] | null = null;
 
