@@ -3,6 +3,8 @@ import { supabase } from '../services/supabase';
 import { getProfileStats, ProfileStats } from '../services/api';
 import { isEmbeddedAvatar, migrateEmbeddedAvatar, uploadAvatar } from '../services/avatar';
 import AuthView from './AuthView';
+import DataSettings from './DataSettings';
+import { HelpDialog, PrivacyDialog } from './InfoDialogs';
 import Modal from './Modal';
 
 const ProfileView: React.FC = () => {
@@ -12,6 +14,7 @@ const ProfileView: React.FC = () => {
     const [stats, setStats] = useState<ProfileStats>({ favoritesCount: 0, streakDays: 0 });
 
     const [settingsOpen, setSettingsOpen] = useState(false);
+    const [infoOpen, setInfoOpen] = useState<'privacy' | 'help' | null>(null);
     const [emailInput, setEmailInput] = useState("");
     const [passwordInput, setPasswordInput] = useState("");
     const [avatarInput, setAvatarInput] = useState("");
@@ -233,16 +236,16 @@ const ProfileView: React.FC = () => {
                             </div>
                             <span aria-hidden="true" className="material-symbols-outlined text-gray-600 dark:text-gray-400 text-sm">arrow_forward_ios</span>
                         </button>
-                        <button className="w-full p-4 flex items-center justify-between hover:bg-gray-50 dark:hover:bg-white/5 transition-colors border-b border-gray-100 dark:border-white/5 group">
+                        <button type="button" onClick={() => setInfoOpen('privacy')} className="w-full p-4 flex items-center justify-between hover:bg-gray-50 dark:hover:bg-white/5 transition-colors border-b border-gray-100 dark:border-white/5 group">
                             <div className="flex items-center gap-3">
                                 <div className="p-2 bg-gray-100 dark:bg-white/5 rounded-lg group-hover:bg-primary/10 group-hover:text-gold dark:group-hover:text-primary transition-colors">
-                                    <span aria-hidden="true" className="material-symbols-outlined text-gray-600 dark:text-gray-400 group-hover:text-gold dark:group-hover:text-primary">notifications</span>
+                                    <span aria-hidden="true" className="material-symbols-outlined text-gray-600 dark:text-gray-400 group-hover:text-gold dark:group-hover:text-primary">shield</span>
                                 </div>
-                                <span className="text-[#1c1a0d] dark:text-white font-medium">Notificações</span>
+                                <span className="text-[#1c1a0d] dark:text-white font-medium">Privacidade</span>
                             </div>
                             <span aria-hidden="true" className="material-symbols-outlined text-gray-600 dark:text-gray-400 text-sm">arrow_forward_ios</span>
                         </button>
-                        <button className="w-full p-4 flex items-center justify-between hover:bg-gray-50 dark:hover:bg-white/5 transition-colors group">
+                        <button type="button" onClick={() => setInfoOpen('help')} className="w-full p-4 flex items-center justify-between hover:bg-gray-50 dark:hover:bg-white/5 transition-colors group">
                             <div className="flex items-center gap-3">
                                 <div className="p-2 bg-gray-100 dark:bg-white/5 rounded-lg group-hover:bg-primary/10 group-hover:text-gold dark:group-hover:text-primary transition-colors">
                                     <span aria-hidden="true" className="material-symbols-outlined text-gray-600 dark:text-gray-400 group-hover:text-gold dark:group-hover:text-primary">help</span>
@@ -265,6 +268,9 @@ const ProfileView: React.FC = () => {
                     <p className="text-center text-xs text-gray-600 dark:text-gray-400">Versão 1.0.0</p>
                 </div>
             </main>
+
+            {infoOpen === 'privacy' && <PrivacyDialog onClose={() => setInfoOpen(null)} />}
+            {infoOpen === 'help' && <HelpDialog onClose={() => setInfoOpen(null)} />}
 
             {/* Settings Sub-View Overlay */}
             {settingsOpen && (
@@ -376,7 +382,7 @@ const ProfileView: React.FC = () => {
                                         autoComplete="email"
                                         value={emailInput}
                                         onChange={(e) => setEmailInput(e.target.value)}
-                                        className="flex-1 text-xs bg-gray-50 dark:bg-black/10 border border-gray-200 dark:border-white/10 p-2.5 rounded-xl text-[#1c1a0d] dark:text-white placeholder-gray-400 focus:outline-none focus:border-primary"
+                                        className="flex-1 text-xs bg-gray-50 dark:bg-black/10 border border-gray-200 dark:border-white/10 p-2.5 rounded-xl text-[#1c1a0d] dark:text-white placeholder-gray-500 dark:placeholder-gray-400 focus:outline-none focus:border-primary"
                                     />
                                     <button
                                         onClick={handleUpdateEmail}
@@ -399,7 +405,7 @@ const ProfileView: React.FC = () => {
                                         value={passwordInput}
                                         onChange={(e) => setPasswordInput(e.target.value)}
                                         placeholder="Digite nova senha..."
-                                        className="flex-1 text-xs bg-gray-50 dark:bg-black/10 border border-gray-200 dark:border-white/10 p-2.5 rounded-xl text-[#1c1a0d] dark:text-white placeholder-gray-400 focus:outline-none focus:border-primary"
+                                        className="flex-1 text-xs bg-gray-50 dark:bg-black/10 border border-gray-200 dark:border-white/10 p-2.5 rounded-xl text-[#1c1a0d] dark:text-white placeholder-gray-500 dark:placeholder-gray-400 focus:outline-none focus:border-primary"
                                     />
                                     <button
                                         onClick={handleUpdatePassword}
@@ -411,6 +417,13 @@ const ProfileView: React.FC = () => {
                                 </div>
                             </div>
                         </div>
+                        <DataSettings
+                            onDeleted={() => {
+                                setSettingsOpen(false);
+                                handleLogout();
+                                alert("Sua conta e seus dados foram excluídos.");
+                            }}
+                        />
                     </div>
                 </Modal>
             )}

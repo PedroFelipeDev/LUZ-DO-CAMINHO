@@ -1,15 +1,10 @@
+import { readFileSync } from 'node:fs';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeSupabase, signInAs, USER_A } from './support/fakeSupabase';
 
-const chapter = (book: string, n: number, size = 12) =>
-  Array.from({ length: size }, (_, i) => `${book} ${n} texto ${i + 1}`);
-
-const BIBLE = [
-  { abbrev: 'gn', chapters: [chapter('gn', 1), chapter('gn', 2)] },
-  { abbrev: 'jo', chapters: [chapter('jo', 1), chapter('jo', 2), chapter('jo', 3)] },
-];
+const text = (file: string) => JSON.parse(readFileSync(`public/bible/${file}.json`, 'utf8'));
 
 let db: FakeSupabase;
 
@@ -20,7 +15,7 @@ const load = async <T,>(path: () => Promise<T>): Promise<T> => {
 
 beforeEach(() => {
   db = new FakeSupabase();
-  db.files = { '/bible.json': BIBLE };
+  db.files = { '/bible/gn.json': text('gn'), '/bible/jo.json': text('jo') };
   vi.stubGlobal('fetch', db.fetch);
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
@@ -44,7 +39,7 @@ describe('ReadingView', () => {
   });
 
   it('offers a retry when the Bible cannot be loaded (LDC-014)', async () => {
-    db.faults = [{ path: 'bible.json', status: 500 }];
+    db.faults = [{ path: '/bible/', status: 500 }];
     const { default: ReadingView } = await load(() => import('../components/ReadingView'));
     render(<ReadingView />);
     const retry = await screen.findByRole('button', { name: 'Tentar novamente' });
@@ -150,6 +145,54 @@ describe('reading interaction', () => {
       return !b.getAttribute('aria-label') && !visible.textContent!.trim();
     });
     expect(unnamed.map((b) => b.outerHTML)).toEqual([]);
+  });
+});
+
+describe('account data (LDC-025)', () => {
+  const openSettings = async () => {
+    const { default: DataSettings } = await load(() => import('../components/DataSettings'));
+    const onDeleted = vi.fn();
+    render(<DataSettings onDeleted={onDeleted} />);
+    return onDeleted;
+  };
+
+  it('deletes only after the typed confirmation, photos first', async () => {
+    signInAs(USER_A);
+    const onDeleted = await openSettings();
+    const { supabase } = await import('../services/supabase');
+    const calls: string[] = [];
+    vi.spyOn(supabase.storage, 'from').mockReturnValue({
+      list: async () => ({ data: [{ name: 'f.jpg' }], error: null }),
+      remove: async (paths: string[]) => (calls.push(...paths), { data: [], error: null }),
+    } as any);
+    vi.spyOn(supabase, 'rpc').mockImplementation(((name: string) => {
+      calls.push(name);
+      return Promise.resolve({ error: null });
+    }) as any);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Excluir minha conta' }));
+    const confirm = screen.getByRole('button', { name: 'Excluir' }) as HTMLButtonElement;
+    expect(confirm.disabled).toBe(true);
+    await userEvent.type(screen.getByLabelText(/Digite EXCLUIR/), 'EXCLUIR');
+    await userEvent.click(confirm);
+    await waitFor(() => expect(onDeleted).toHaveBeenCalled());
+    expect(calls).toEqual([`${USER_A}/f.jpg`, 'delete_own_account']);
+  });
+
+  it('exports only the data of the signed-in user', async () => {
+    signInAs(USER_A);
+    db.seed('notes', [
+      { user_id: USER_A, book_abbrev: 'gn', chapter_index: 0, text: 'minha' },
+      { user_id: 'outro', book_abbrev: 'gn', chapter_index: 0, text: 'alheia' },
+    ]);
+    const { exportMyData } = await load(() => import('../services/account'));
+    const { supabase } = await import('../services/supabase');
+    vi.spyOn(supabase.auth, 'getUser').mockResolvedValue({
+      data: { user: { email: 'a@example.test', created_at: 'x', user_metadata: {} } }, error: null,
+    } as any);
+    const data = await exportMyData();
+    expect((data.notes as { text: string }[]).map((n) => n.text)).toEqual(['minha']);
+    expect(Object.keys(data)).toEqual(expect.arrayContaining(['verse_notes', 'highlights', 'saved_replies', 'chat_messages']));
   });
 });
 

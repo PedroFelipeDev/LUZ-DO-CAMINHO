@@ -1,11 +1,8 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { BOOK_NAMES, isNewTestament } from '../services/bibleService';
+import { BIBLE, BOOK_NAMES, isNewTestament } from '../services/bibleService';
 import { formatReference, parseNavKey, parseReference, referenceToNavKey } from '../services/references';
 
-const books = (JSON.parse(readFileSync('public/bible.json', 'utf8').replace(/^\uFEFF/, '')) as { abbrev: string }[]).map(
-  ({ abbrev }) => ({ abbrev, name: BOOK_NAMES[abbrev] }),
-);
+const books = BIBLE.map(({ abbrev }) => ({ abbrev, name: BOOK_NAMES[abbrev] }));
 
 describe('book metadata (LDC-011)', () => {
   it('names every book in the data', () => {

@@ -21,7 +21,7 @@ export interface Fault {
 export class FakeSupabase {
   tables: Record<string, Row[]> = {};
   faults: Fault[] = [];
-  /** Static files served next to the API, such as /bible.json. */
+  /** Static files served next to the API, such as /bible/gn.json. */
   files: Record<string, unknown> = {};
   requests: { method: string; path: string }[] = [];
   private nextId = 1;

@@ -1,13 +1,15 @@
-import React, { useEffect, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useState } from 'react';
 import ReadingView from './components/ReadingView';
-import ChatView from './components/ChatView';
-import JournalView from './components/JournalView';
-import ProfileView from './components/ProfileView';
-import MissionControl from './components/MissionControl';
 import NewPasswordView from './components/NewPasswordView';
 import BottomNav from './components/BottomNav';
 import { authLink, supabase } from './services/supabase';
 import { Tab } from './types';
+
+// Reading opens first; the other screens download when they are needed
+const ChatView = lazy(() => import('./components/ChatView'));
+const JournalView = lazy(() => import('./components/JournalView'));
+const ProfileView = lazy(() => import('./components/ProfileView'));
+const MissionControl = lazy(() => import('./components/MissionControl'));
 
 const App: React.FC = () => {
   // Links sent by e-mail land on the profile, where their result is shown
@@ -49,7 +51,9 @@ const App: React.FC = () => {
 
   return (
     <div className="relative flex h-screen h-dvh w-full max-w-[480px] flex-col overflow-hidden mx-auto bg-background-light dark:bg-background-dark border-x border-gray-100 dark:border-gray-800 shadow-xl">
-      <div className="relative min-h-0 flex-1">{renderContent()}</div>
+      <div className="relative min-h-0 flex-1">
+        <Suspense fallback={<p role="status" className="p-10 text-center text-sm">Carregando...</p>}>{renderContent()}</Suspense>
+      </div>
       {!hideBottomNav && !isRecovering && <BottomNav activeTab={activeTab} setActiveTab={setActiveTab} />}
     </div>
   );

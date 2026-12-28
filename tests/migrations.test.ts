@@ -108,3 +108,20 @@ describe('AI allowance (LDC-001)', () => {
     await expect(as(A, 'select * from ai_usage')).rejects.toThrow(/permission denied/);
   });
 });
+
+describe('account deletion (LDC-025)', () => {
+  it('removes the caller and all of their rows, and nobody else', async () => {
+    await as(B, `insert into notes (user_id, book_abbrev, chapter_index, text) values ('${B}', 'ex', 0, 'de B')`);
+    await expect(as(null, 'select delete_own_account()')).rejects.toThrow(/permission denied/);
+    await as(A, 'select delete_own_account()');
+    expect((await db.query(`select id from auth.users`)).rows).toEqual([{ id: B }]);
+    const { rows: tables } = await db.query<{ t: string }>(
+      `select table_name as t from information_schema.columns where table_schema = 'public' and column_name = 'user_id'`,
+    );
+    expect(tables.length).toBeGreaterThanOrEqual(8);
+    for (const { t } of tables) {
+      expect((await db.query(`select 1 from ${t} where user_id = '${A}'`)).rows, t).toEqual([]);
+    }
+    expect(await as(B, 'select text from notes')).toEqual([{ text: 'de B' }]);
+  });
+});

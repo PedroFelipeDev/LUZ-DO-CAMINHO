@@ -2,7 +2,7 @@ import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from
 import { toggleFavorite, saveNote, getNote, logReading, getFavoriteRefs } from '../services/api';
 import { getHighlights, getVerseNotes, saveVerseNote, setHighlighted, Highlights, VerseNotes } from '../services/verseMarks';
 import { supabase } from '../services/supabase';
-import { getBible, isNewTestament, BibleBook } from '../services/bibleService';
+import { adjacentChapter, BIBLE, BibleBook, isNewTestament, loadChapter } from '../services/bibleService';
 import { formatReference, normalizeText, parseNavKey } from '../services/references';
 import LoadError from './LoadError';
 import LocalMarksBanner from './LocalMarksBanner';
@@ -17,13 +17,16 @@ interface RenderedChapter {
   key: string; // Unique key for rendering (e.g., "gn-0")
 }
 
-const createChapterObject = (book: BibleBook, chapterIdx: number): RenderedChapter => ({
+const loadRenderedChapter = async (book: BibleBook, chapterIndex: number): Promise<RenderedChapter> => ({
   bookAbbrev: book.abbrev,
-  bookName: book.name || book.abbrev,
-  chapterIndex: chapterIdx,
-  verses: book.chapters[chapterIdx],
-  key: `${book.abbrev}-${chapterIdx}`
+  bookName: book.name,
+  chapterIndex,
+  verses: await loadChapter(book.abbrev, chapterIndex),
+  key: `${book.abbrev}-${chapterIndex}`
 });
+
+/** Chapters kept on the page; the farthest ones are dropped so long sessions stay fast. */
+const MAX_RENDERED_CHAPTERS = 10;
 
 const chapterRef = (chapter: RenderedChapter): string => `${chapter.bookName} ${chapter.chapterIndex + 1}`;
 
@@ -190,7 +193,6 @@ interface ReadingViewProps {
 }
 
 const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
-  const [bible, setBible] = useState<BibleBook[]>([]);
   const [renderedChapters, setRenderedChapters] = useState<RenderedChapter[]>([]);
 
   // Selection State
@@ -287,7 +289,11 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
   const bottomSentinelRef = useRef<HTMLDivElement>(null);
   const isFetchingRef = useRef(false);
   const scrollTargetRef = useRef<{ verseId: string | null } | null>(null);
-  const prependAnchorRef = useRef<{ height: number; top: number } | null>(null);
+  const anchorRef = useRef<{ key: string; top: number } | null>(null);
+  // Grows with every jump, so a slower earlier download cannot replace a later choice
+  const navigationRef = useRef(0);
+  const failedTargetRef = useRef<{ book: BibleBook; chapterIndex: number; verse?: number } | null>(null);
+  const [failedStep, setFailedStep] = useState<1 | -1 | null>(null);
   const [flashVerseId, setFlashVerseId] = useState<string | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   // Read once per mount: the effect may run twice in development
@@ -500,15 +506,29 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
 
   // --- Programmatic navigation ---
   /** Replaces the page with one chapter; the layout effect below then positions the verse. */
-  const showChapter = (book: BibleBook, chapterIdx: number, verse?: number) => {
-    const chapter = createChapterObject(book, chapterIdx);
-    prependAnchorRef.current = null;
-    scrollTargetRef.current = { verseId: verse ? `verse-${chapter.key}-${verse}` : null };
-    setRenderedChapters([chapter]);
-    setActiveChapterKey(chapter.key);
-    setCurrentTitle(`${chapter.bookName} ${chapterIdx + 1}${verse ? `:${verse}` : ''}`);
-    setFlashVerseId(verse ? `verse-${chapter.key}-${verse}` : null);
-  };
+  const showChapter = useCallback(async (book: BibleBook, chapterIndex: number, verse?: number) => {
+    const navigation = ++navigationRef.current;
+    isFetchingRef.current = true;
+    setLoadFailed(false);
+    setFailedStep(null);
+    setCurrentTitle(`${book.name} ${chapterIndex + 1}${verse ? `:${verse}` : ''}`);
+    try {
+      const chapter = await loadRenderedChapter(book, chapterIndex);
+      if (navigation !== navigationRef.current) return;
+      const verseId = verse ? `verse-${chapter.key}-${verse}` : null;
+      anchorRef.current = null;
+      scrollTargetRef.current = { verseId };
+      setRenderedChapters([chapter]);
+      setActiveChapterKey(chapter.key);
+      setFlashVerseId(verseId);
+    } catch (error) {
+      if (navigation !== navigationRef.current) return;
+      console.error("Failed to load chapter", error);
+      failedTargetRef.current = { book, chapterIndex, verse };
+      setRenderedChapters([]);
+      setLoadFailed(true);
+    }
+  }, []);
 
   // Scroll corrections run before paint, so inserting chapters never moves what is being read
   useLayoutEffect(() => {
@@ -516,7 +536,7 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
     if (!container) return;
 
     const target = scrollTargetRef.current;
-    const anchor = prependAnchorRef.current;
+    const anchor = anchorRef.current;
     if (target) {
       scrollTargetRef.current = null;
       const el = target.verseId && document.getElementById(target.verseId);
@@ -524,8 +544,9 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
         ? container.scrollTop + el.getBoundingClientRect().top - container.getBoundingClientRect().top - container.clientHeight * 0.15
         : 0;
     } else if (anchor) {
-      prependAnchorRef.current = null;
-      container.scrollTop = anchor.top + (container.scrollHeight - anchor.height);
+      anchorRef.current = null;
+      const section = container.querySelector(`[data-key="${anchor.key}"]`);
+      if (section) container.scrollTop += section.getBoundingClientRect().top - anchor.top;
     }
     isFetchingRef.current = false;
   }, [renderedChapters]);
@@ -537,95 +558,51 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
   }, [flashVerseId]);
 
   // --- Initial Load ---
-  const loadBible = useCallback(async () => {
-    setLoadFailed(false);
-    try {
-      const data = await getBible();
-      setBible(data);
-
-      // A pending deep link wins over the last position read
-      const pending = pendingNavRef.current;
-      const lastRead = parseNavKey(localStorage.getItem('last_read_chapter'));
-      localStorage.removeItem('pending_nav_chapter');
-
-      for (const target of [pending, lastRead, { bookAbbrev: data[0].abbrev, chapterIndex: 0 }]) {
-        const book = target && data.find(b => b.abbrev === target.bookAbbrev);
-        if (target && book?.chapters[target.chapterIndex]) {
-          showChapter(book, target.chapterIndex, target.verse);
-          return;
-        }
-      }
-    } catch (error) {
-      console.error("Failed to load Bible", error);
-      setCurrentTitle("Leitura");
-      setLoadFailed(true);
-    }
-  }, []);
-
   useEffect(() => {
     logReading(); // Register activity for streak
-    loadBible();
-  }, [loadBible]);
 
-  // --- Helpers ---
-  const getBookByAbbrev = useCallback((abbrev: string) => bible.find(b => b.abbrev === abbrev), [bible]);
+    // A pending deep link wins over the last position read
+    const lastRead = parseNavKey(localStorage.getItem('last_read_chapter'));
+    localStorage.removeItem('pending_nav_chapter');
+    for (const target of [pendingNavRef.current, lastRead]) {
+      const book = target && BIBLE.find(b => b.abbrev === target.bookAbbrev);
+      if (target && book && target.chapterIndex < book.verseCounts.length) {
+        showChapter(book, target.chapterIndex, target.verse);
+        return;
+      }
+    }
+    showChapter(BIBLE[0], 0);
+  }, [showChapter]);
 
   // --- Infinite Scroll Logic ---
-  const loadPreviousChapter = useCallback(() => {
+  /** Adds the chapter after (1) or before (-1) the ones on the page. */
+  const extend = useCallback(async (step: 1 | -1) => {
     if (isFetchingRef.current || renderedChapters.length === 0) return;
+    const edge = step > 0 ? renderedChapters[renderedChapters.length - 1] : renderedChapters[0];
+    const target = adjacentChapter(edge.bookAbbrev, edge.chapterIndex, step);
+    if (!target) return;
 
-    const first = renderedChapters[0];
-    let prevBook = getBookByAbbrev(first.bookAbbrev);
-    let prevIdx = first.chapterIndex - 1;
-
-    if (prevIdx < 0) {
-      // Go to previous book
-      const currentBookIdx = bible.findIndex(b => b.abbrev === first.bookAbbrev);
-      if (currentBookIdx > 0) {
-        prevBook = bible[currentBookIdx - 1];
-        prevIdx = prevBook.chapters.length - 1;
-      } else {
-        return; // Beginning of Bible
-      }
+    const navigation = navigationRef.current;
+    isFetchingRef.current = true;
+    try {
+      const chapter = await loadRenderedChapter(target.book, target.chapterIndex);
+      if (navigation !== navigationRef.current) return;
+      // Remember where the neighbouring chapter is; the layout effect keeps it there
+      const section = containerRef.current?.querySelector(`[data-key="${edge.key}"]`);
+      if (section) anchorRef.current = { key: edge.key, top: section.getBoundingClientRect().top };
+      setFailedStep(null);
+      setRenderedChapters(prev =>
+        step > 0
+          ? [...prev, chapter].slice(-MAX_RENDERED_CHAPTERS)
+          : [chapter, ...prev].slice(0, MAX_RENDERED_CHAPTERS)
+      );
+    } catch (error) {
+      if (navigation !== navigationRef.current) return;
+      console.error("Failed to load the next chapter", error);
+      isFetchingRef.current = false;
+      setFailedStep(step);
     }
-
-    if (prevBook) {
-      isFetchingRef.current = true;
-      const newChapter = createChapterObject(prevBook, prevIdx);
-
-      // Remember where the reader was; the layout effect restores it
-      const container = containerRef.current;
-      if (container) {
-        prependAnchorRef.current = { height: container.scrollHeight, top: container.scrollTop };
-      }
-      setRenderedChapters(prev => [newChapter, ...prev]);
-    }
-  }, [bible, renderedChapters, getBookByAbbrev]);
-
-  const loadNextChapter = useCallback(() => {
-    if (isFetchingRef.current || renderedChapters.length === 0) return;
-
-    const last = renderedChapters[renderedChapters.length - 1];
-    let nextBook = getBookByAbbrev(last.bookAbbrev);
-    let nextIdx = last.chapterIndex + 1;
-
-    if (nextBook && nextIdx >= nextBook.chapters.length) {
-      // Go to next book
-      const currentBookIdx = bible.findIndex(b => b.abbrev === last.bookAbbrev);
-      if (currentBookIdx < bible.length - 1) {
-        nextBook = bible[currentBookIdx + 1];
-        nextIdx = 0;
-      } else {
-        return; // End of Bible
-      }
-    }
-
-    if (nextBook) {
-      isFetchingRef.current = true;
-      const newChapter = createChapterObject(nextBook, nextIdx);
-      setRenderedChapters(prev => [...prev, newChapter]);
-    }
-  }, [bible, renderedChapters, getBookByAbbrev]);
+  }, [renderedChapters]);
 
   // Observers for Infinite Scroll
   useEffect(() => {
@@ -633,9 +610,9 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
       entries.forEach(entry => {
         if (entry.isIntersecting) {
           if (entry.target === topSentinelRef.current) {
-            loadPreviousChapter();
+            extend(-1);
           } else if (entry.target === bottomSentinelRef.current) {
-            loadNextChapter();
+            extend(1);
           }
         }
       });
@@ -645,7 +622,7 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
     if (bottomSentinelRef.current) observer.observe(bottomSentinelRef.current);
 
     return () => observer.disconnect();
-  }, [loadPreviousChapter, loadNextChapter, renderedChapters.length]);
+  }, [extend]);
 
   // Observer for updating Title based on Visibility
   useEffect(() => {
@@ -746,9 +723,9 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
   // --- Modal Content ---
   const renderModalContent = () => {
     if (modalStep === 'BOOKS') {
-      const filteredBible = bible.filter(book => {
+      const filteredBible = BIBLE.filter(book => {
         const query = normalizeText(bookSearchQuery);
-        return normalizeText(book.name || "").includes(query) || normalizeText(book.abbrev).includes(query);
+        return normalizeText(book.name).includes(query) || normalizeText(book.abbrev).includes(query);
       });
 
       const otBooks = filteredBible.filter(b => !isNewTestament(b.abbrev));
@@ -766,7 +743,7 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
                 placeholder="Pesquisar livro... (ex: Gênesis, mt, sl)"
                 value={bookSearchQuery}
                 onChange={(e) => setBookSearchQuery(e.target.value)}
-                className="w-full pl-10 pr-10 py-2 bg-white dark:bg-[#2a2a2a] border border-gray-200 dark:border-white/10 rounded-full text-sm placeholder-gray-400 dark:placeholder-gray-500 text-[#1c1a0d] dark:text-[#fcfbf8] focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
+                className="w-full pl-10 pr-10 py-2 bg-white dark:bg-[#2a2a2a] border border-gray-200 dark:border-white/10 rounded-full text-sm placeholder-gray-500 dark:placeholder-gray-400 text-[#1c1a0d] dark:text-[#fcfbf8] focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
               />
               {bookSearchQuery && (
                 <button
@@ -853,16 +830,16 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
           </div>
           <div className="flex-1 overflow-y-auto p-4 pb-16 custom-scrollbar">
             <div className="grid grid-cols-[repeat(auto-fill,minmax(60px,1fr))] gap-3">
-              {selectedBook.chapters.map((verses, idx) => (
+              {selectedBook.verseCounts.map((verseCount, idx) => (
                 <button
                   key={idx}
                   type="button"
-                  aria-label={`Capítulo ${idx + 1}, ${verses.length} versículos`}
+                  aria-label={`Capítulo ${idx + 1}, ${verseCount} versículos`}
                   onClick={() => handleChapterSelect(idx)}
                   className="aspect-square flex flex-col items-center justify-center rounded-lg bg-gray-50 dark:bg-white/5 hover:bg-primary/10 hover:text-gold dark:hover:text-primary transition-colors border border-gray-100 dark:border-white/10 relative shadow-sm"
                 >
                   <span className="font-bold text-xl text-[#1c1a0d] dark:text-[#fcfbf8]">{idx + 1}</span>
-                  <span className="text-[10px] text-gray-600 dark:text-gray-400 absolute bottom-1 right-1">{verses.length}</span>
+                  <span className="text-[10px] text-gray-600 dark:text-gray-400 absolute bottom-1 right-1">{verseCount}</span>
                 </button>
               ))}
             </div>
@@ -871,7 +848,6 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
       );
     }
     if (modalStep === 'VERSES' && selectedBook && selectedChapterIdx !== null) {
-      const verses = selectedBook.chapters[selectedChapterIdx];
       return (
         <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
           <div className="flex items-center gap-2 p-4 pb-2 shrink-0">
@@ -880,7 +856,7 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
           </div>
           <div className="flex-1 overflow-y-auto p-4 pb-16 custom-scrollbar">
             <div className="grid grid-cols-[repeat(auto-fill,minmax(60px,1fr))] gap-3">
-              {verses.map((_, idx) => (
+              {Array.from({ length: selectedBook.verseCounts[selectedChapterIdx] }, (_, idx) => (
                 <button
                   key={idx}
                   type="button"
@@ -1162,7 +1138,7 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
       {/* Main Content with Infinite Scroll */}
       <main
         ref={containerRef}
-        className="flex-1 overflow-y-auto relative no-scrollbar"
+        className="flex-1 overflow-y-auto relative no-scrollbar [overflow-anchor:none]"
       >
         <h1 className="sr-only">Leitura da Bíblia</h1>
         <div ref={topSentinelRef} className="h-4 w-full" />
@@ -1170,7 +1146,13 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
         <div className="max-w-2xl mx-auto px-6 py-6 space-y-12">
           <LocalMarksBanner onClaimed={loadMarks} />
           {loadFailed && (
-            <LoadError message="Não foi possível carregar a Bíblia. Verifique sua conexão." onRetry={loadBible} />
+            <LoadError message="Não foi possível carregar a Bíblia. Verifique sua conexão." onRetry={() => {
+              const target = failedTargetRef.current;
+              if (target) showChapter(target.book, target.chapterIndex, target.verse);
+            }} />
+          )}
+          {failedStep === -1 && (
+            <LoadError message="Não foi possível carregar o capítulo anterior." onRetry={() => extend(-1)} />
           )}
           {renderedChapters.map((chapter) => (
             <ChapterSection 
@@ -1188,6 +1170,9 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
               onToggleFavorite={handleToggleFavorite}
             />
           ))}
+          {failedStep === 1 && (
+            <LoadError message="Não foi possível carregar o próximo capítulo." onRetry={() => extend(1)} />
+          )}
         </div>
 
         <div ref={bottomSentinelRef} className="h-20 w-full flex items-center justify-center">

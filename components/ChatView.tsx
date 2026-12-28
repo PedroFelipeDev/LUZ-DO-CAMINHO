@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Message, Tab } from '../types';
+import { PrivacyDialog } from './InfoDialogs';
 import { streamReply, ChatError, ChatErrorCode, MAX_QUESTION_CHARS } from '../services/chatService';
 import { saveChatExchange, getLatestConversation, saveReply, NotSignedInError } from '../services/api';
 import ReactMarkdown from 'react-markdown';
@@ -33,6 +34,7 @@ const ChatView: React.FC<ChatViewProps> = ({ onNavigate }) => {
   const [saveFailed, setSaveFailed] = useState(false);
   const [userAvatar, setUserAvatar] = useState<string | null>(null);
   const [openSaveMenuId, setOpenSaveMenuId] = useState<string | null>(null);
+  const [privacyOpen, setPrivacyOpen] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const conversationIdRef = useRef<string | null>(crypto.randomUUID());
 
@@ -316,6 +318,11 @@ const ChatView: React.FC<ChatViewProps> = ({ onNavigate }) => {
             </button>
           </div>
         </div>
+        <p className="px-4 pb-2 text-center text-[11px] leading-snug text-gray-600 dark:text-gray-400 short:hidden">
+          Respostas geradas por IA (Google Gemini) podem conter erros. Evite enviar dados pessoais.{' '}
+          <button type="button" onClick={() => setPrivacyOpen(true)} className="min-h-6 font-bold underline">Privacidade</button>
+        </p>
+        {privacyOpen && <PrivacyDialog onClose={() => setPrivacyOpen(false)} />}
       </div>
     </div>
   );

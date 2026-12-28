@@ -3,7 +3,7 @@ import { Tab } from '../types';
 import {
   getAllNotes, Note, getAllFavorites, Favorite, getSavedReplies, deleteSavedReply, SavedReply, canonicalRef
 } from '../services/api';
-import { getBible, BibleBook, BOOK_NAMES } from '../services/bibleService';
+import { BIBLE, BOOK_NAMES } from '../services/bibleService';
 import { getVerseNotes } from '../services/verseMarks';
 import LocalMarksBanner from './LocalMarksBanner';
 import { normalizeText, referenceToNavKey } from '../services/references';
@@ -28,14 +28,6 @@ const JournalView: React.FC<JournalViewProps> = ({ onNavigate }) => {
   const [replies, setReplies] = useState<SavedReply[]>([]);
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
-  const [bible, setBible] = useState<BibleBook[]>([]);
-
-  // Load Bible books structure once for resolving deep links
-  useEffect(() => {
-    getBible()
-      .then(setBible)
-      .catch(err => console.error("Failed to load Bible books structure in JournalView", err));
-  }, []);
 
   // Fetch data based on selected tab
   useEffect(() => {
@@ -106,7 +98,7 @@ const JournalView: React.FC<JournalViewProps> = ({ onNavigate }) => {
   const handleVerseNoteClick = (vkey: string) => openInReader(vkey);
 
   const handleFavoriteClick = (fav: Favorite) => {
-    const navKey = referenceToNavKey(fav.verse_ref, bible);
+    const navKey = referenceToNavKey(fav.verse_ref, BIBLE);
     if (navKey) {
       openInReader(navKey);
     } else {

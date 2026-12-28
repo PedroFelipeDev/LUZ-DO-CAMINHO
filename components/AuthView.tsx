@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { PrivacyDialog } from './InfoDialogs';
 import { authLink, supabase } from '../services/supabase';
 
 const AuthView: React.FC = () => {
@@ -10,6 +11,7 @@ const AuthView: React.FC = () => {
     const [errorMessage, setErrorMessage] = useState<string | null>(
         authLink.failed ? 'O link expirou ou já foi usado. Peça um novo.' : null
     );
+    const [privacyOpen, setPrivacyOpen] = useState(false);
     const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
     const handleSubmit = async (e: React.FormEvent) => {
@@ -262,9 +264,13 @@ const AuthView: React.FC = () => {
                     </div>
                 )}
 
-                <p className="text-[10px] text-center text-gray-600 dark:text-gray-400 px-4 mt-2 leading-relaxed">
-                    Sua segurança é nossa prioridade. Para fins de sincronização espiritual entre dispositivos, armazenamos seus dados de progresso de forma criptografada.
+                <p className="text-xs text-center text-gray-600 dark:text-gray-400 px-4 mt-2 leading-relaxed">
+                    Suas anotações, destaques e conversas ficam na sua conta.{' '}
+                    <button type="button" onClick={() => setPrivacyOpen(true)} className="min-h-6 font-bold underline">
+                        Como cuidamos dos seus dados
+                    </button>
                 </p>
+                {privacyOpen && <PrivacyDialog onClose={() => setPrivacyOpen(false)} />}
             </div>
         </main>
     );

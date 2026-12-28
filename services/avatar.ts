@@ -62,3 +62,12 @@ export const migrateEmbeddedAvatar = (dataUrl: string): Promise<string> => {
   });
   return migration;
 };
+
+export const removeStoredAvatars = async (userId: string): Promise<void> => {
+  const files = supabase.storage.from(BUCKET);
+  const { data, error } = await files.list(userId);
+  if (error) throw error;
+  if (data.length === 0) return;
+  const { error: removeError } = await files.remove(data.map((f) => `${userId}/${f.name}`));
+  if (removeError) throw removeError;
+};
