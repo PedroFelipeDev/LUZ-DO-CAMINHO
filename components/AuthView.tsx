@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { supabase } from '../services/supabase';
+import { authLink, supabase } from '../services/supabase';
 
 const AuthView: React.FC = () => {
     const [isSignUp, setIsSignUp] = useState(false);
@@ -7,7 +7,9 @@ const AuthView: React.FC = () => {
     const [password, setPassword] = useState('');
     const [fullName, setFullName] = useState('');
     const [isLoading, setIsLoading] = useState(false);
-    const [errorMessage, setErrorMessage] = useState<string | null>(null);
+    const [errorMessage, setErrorMessage] = useState<string | null>(
+        authLink.failed ? 'O link expirou ou já foi usado. Peça um novo.' : null
+    );
     const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
     const handleSubmit = async (e: React.FormEvent) => {
@@ -84,24 +86,43 @@ const AuthView: React.FC = () => {
         }
     };
 
+    const handleForgotPassword = async () => {
+        setErrorMessage(null);
+        setSuccessMessage(null);
+        if (!email.trim()) {
+            setErrorMessage("Digite seu e-mail acima para receber o link de recuperação.");
+            return;
+        }
+        setIsLoading(true);
+        const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: window.location.origin });
+        setIsLoading(false);
+        if (error) {
+            console.error("Password reset request failed", error);
+            setErrorMessage("Não foi possível enviar o link agora. Tente novamente em alguns minutos.");
+        } else {
+            // Same answer whether or not the address exists, so accounts cannot be discovered
+            setSuccessMessage("Se este e-mail tiver uma conta, você receberá um link para criar uma nova senha.");
+        }
+    };
+
     return (
-        <div className="flex flex-col items-center justify-center min-h-full p-6 bg-background-light dark:bg-background-dark text-center relative overflow-y-auto custom-scrollbar">
+        <main className="flex flex-col items-center h-full p-6 bg-background-light dark:bg-background-dark text-center relative overflow-y-auto overflow-x-hidden custom-scrollbar">
             {/* Background Decorative Blurs */}
             <div className="absolute top-[-10%] left-[-10%] w-64 h-64 bg-primary/5 rounded-full blur-3xl pointer-events-none" />
             <div className="absolute bottom-[-10%] right-[-10%] w-80 h-80 bg-primary/10 rounded-full blur-3xl pointer-events-none" />
 
-            <div className="z-10 flex flex-col items-center space-y-6 max-w-sm w-full py-8 animate-in fade-in zoom-in duration-500">
+            <div className="z-10 my-auto flex flex-col items-center space-y-6 max-w-sm w-full py-8 animate-in fade-in zoom-in duration-500">
                 
                 {/* App Branding */}
                 <div className="flex flex-col items-center space-y-3">
                     <div className="w-20 h-20 bg-gradient-to-br from-primary to-[#d4b60b] rounded-3xl rotate-3 flex items-center justify-center shadow-lg shadow-primary/20">
-                        <span className="material-symbols-outlined text-4xl text-white drop-shadow-sm">light_mode</span>
+                        <span aria-hidden="true" className="material-symbols-outlined text-4xl text-[#1c1a0d]">light_mode</span>
                     </div>
                     <div>
                         <h1 className="font-serif text-2xl font-bold text-[#1c1a0d] dark:text-[#fcfbf8] leading-tight">
                             Luz do Caminho
                         </h1>
-                        <p className="font-display text-gray-500 dark:text-gray-400 text-xs mt-1 max-w-[260px] mx-auto leading-relaxed">
+                        <p className="font-display text-gray-600 dark:text-gray-400 text-xs mt-1 max-w-[260px] mx-auto leading-relaxed">
                             Sua jornada espiritual diária com paz, reflexão e sabedoria.
                         </p>
                     </div>
@@ -111,6 +132,7 @@ const AuthView: React.FC = () => {
                 <div className="w-full bg-gray-100 dark:bg-white/5 p-1 rounded-xl flex shrink-0">
                     <button
                         type="button"
+                        aria-pressed={!isSignUp}
                         onClick={() => {
                             setIsSignUp(false);
                             setErrorMessage(null);
@@ -119,13 +141,14 @@ const AuthView: React.FC = () => {
                         className={`flex-1 py-2 text-xs font-semibold rounded-lg transition-all ${
                             !isSignUp
                                 ? 'bg-white dark:bg-[#332e18] text-[#1c1a0d] dark:text-white shadow-sm'
-                                : 'text-gray-500 dark:text-gray-400 hover:text-gray-700'
+                                : 'text-gray-600 dark:text-gray-400 hover:text-gray-700'
                         }`}
                     >
                         Entrar
                     </button>
                     <button
                         type="button"
+                        aria-pressed={isSignUp}
                         onClick={() => {
                             setIsSignUp(true);
                             setErrorMessage(null);
@@ -134,7 +157,7 @@ const AuthView: React.FC = () => {
                         className={`flex-1 py-2 text-xs font-semibold rounded-lg transition-all ${
                             isSignUp
                                 ? 'bg-white dark:bg-[#332e18] text-[#1c1a0d] dark:text-white shadow-sm'
-                                : 'text-gray-500 dark:text-gray-400 hover:text-gray-700'
+                                : 'text-gray-600 dark:text-gray-400 hover:text-gray-700'
                         }`}
                     >
                         Criar Conta
@@ -145,17 +168,19 @@ const AuthView: React.FC = () => {
                 <form onSubmit={handleSubmit} className="w-full space-y-4 text-left">
                     {isSignUp && (
                         <div className="space-y-1.5 animate-in fade-in slide-in-from-top-2 duration-300">
-                            <label className="text-xs font-medium text-gray-600 dark:text-gray-300 pl-1">Nome Completo</label>
+                            <label htmlFor="auth-name" className="text-xs font-medium text-gray-600 dark:text-gray-300 pl-1">Nome Completo</label>
                             <div className="relative">
                                 <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
-                                    <span className="material-symbols-outlined text-gray-400 text-lg">person</span>
+                                    <span aria-hidden="true" className="material-symbols-outlined text-gray-600 dark:text-gray-400 text-lg">person</span>
                                 </span>
                                 <input
-                                    type="text"
+                                    id="auth-name"
+                                type="text"
+                                autoComplete="name"
                                     value={fullName}
                                     onChange={(e) => setFullName(e.target.value)}
                                     placeholder="Como quer ser chamado?"
-                                    className="w-full pl-10 pr-4 py-3 bg-white dark:bg-white/5 border border-gray-200 dark:border-white/10 rounded-xl text-sm text-[#1c1a0d] dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-all shadow-sm"
+                                    className="w-full pl-10 pr-4 py-3 bg-white dark:bg-white/5 border border-gray-200 dark:border-white/10 rounded-xl text-sm text-[#1c1a0d] dark:text-white placeholder-gray-500 dark:placeholder-gray-400 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-all shadow-sm"
                                     required
                                 />
                             </div>
@@ -163,38 +188,53 @@ const AuthView: React.FC = () => {
                     )}
 
                     <div className="space-y-1.5">
-                        <label className="text-xs font-medium text-gray-600 dark:text-gray-300 pl-1">E-mail</label>
+                        <label htmlFor="auth-email" className="text-xs font-medium text-gray-600 dark:text-gray-300 pl-1">E-mail</label>
                         <div className="relative">
                             <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
-                                <span className="material-symbols-outlined text-gray-400 text-lg">mail</span>
+                                <span aria-hidden="true" className="material-symbols-outlined text-gray-600 dark:text-gray-400 text-lg">mail</span>
                             </span>
                             <input
+                                id="auth-email"
                                 type="email"
+                                autoComplete="email"
                                 value={email}
                                 onChange={(e) => setEmail(e.target.value)}
                                 placeholder="seu.email@exemplo.com"
-                                className="w-full pl-10 pr-4 py-3 bg-white dark:bg-white/5 border border-gray-200 dark:border-white/10 rounded-xl text-sm text-[#1c1a0d] dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-all shadow-sm"
+                                className="w-full pl-10 pr-4 py-3 bg-white dark:bg-white/5 border border-gray-200 dark:border-white/10 rounded-xl text-sm text-[#1c1a0d] dark:text-white placeholder-gray-500 dark:placeholder-gray-400 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-all shadow-sm"
                                 required
                             />
                         </div>
                     </div>
 
                     <div className="space-y-1.5">
-                        <label className="text-xs font-medium text-gray-600 dark:text-gray-300 pl-1">Senha</label>
+                        <label htmlFor="auth-password" className="text-xs font-medium text-gray-600 dark:text-gray-300 pl-1">Senha</label>
                         <div className="relative">
                             <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
-                                <span className="material-symbols-outlined text-gray-400 text-lg">lock</span>
+                                <span aria-hidden="true" className="material-symbols-outlined text-gray-600 dark:text-gray-400 text-lg">lock</span>
                             </span>
                             <input
+                                id="auth-password"
                                 type="password"
+                                autoComplete={isSignUp ? 'new-password' : 'current-password'}
                                 value={password}
                                 onChange={(e) => setPassword(e.target.value)}
                                 placeholder="••••••••"
-                                className="w-full pl-10 pr-4 py-3 bg-white dark:bg-white/5 border border-gray-200 dark:border-white/10 rounded-xl text-sm text-[#1c1a0d] dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-all shadow-sm"
+                                className="w-full pl-10 pr-4 py-3 bg-white dark:bg-white/5 border border-gray-200 dark:border-white/10 rounded-xl text-sm text-[#1c1a0d] dark:text-white placeholder-gray-500 dark:placeholder-gray-400 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-all shadow-sm"
                                 required
                             />
                         </div>
                     </div>
+
+                    {!isSignUp && (
+                        <button
+                            type="button"
+                            onClick={handleForgotPassword}
+                            disabled={isLoading}
+                            className="min-h-11 text-sm font-bold underline text-[#1c1a0d] dark:text-gray-200"
+                        >
+                            Esqueci minha senha
+                        </button>
+                    )}
 
                     {/* Action Button */}
                     <button
@@ -211,22 +251,22 @@ const AuthView: React.FC = () => {
 
                 {/* Notifications */}
                 {errorMessage && (
-                    <div className="w-full bg-red-50 dark:bg-red-950/20 border border-red-100 dark:border-red-900/30 text-red-600 dark:text-red-400 text-xs px-4 py-3 rounded-xl text-center animate-in fade-in slide-in-from-top-2 duration-300">
+                    <div role="alert" className="w-full bg-red-50 dark:bg-red-950/20 border border-red-100 dark:border-red-900/30 text-red-700 dark:text-red-400 text-xs px-4 py-3 rounded-xl text-center animate-in fade-in slide-in-from-top-2 duration-300">
                         {errorMessage}
                     </div>
                 )}
 
                 {successMessage && (
-                    <div className="w-full bg-green-50 dark:bg-green-950/20 border border-green-100 dark:border-green-900/30 text-green-600 dark:text-green-400 text-xs px-4 py-3 rounded-xl text-center animate-in fade-in slide-in-from-top-2 duration-300">
+                    <div role="status" className="w-full bg-green-50 dark:bg-green-950/20 border border-green-100 dark:border-green-900/30 text-green-700 dark:text-green-400 text-xs px-4 py-3 rounded-xl text-center animate-in fade-in slide-in-from-top-2 duration-300">
                         {successMessage}
                     </div>
                 )}
 
-                <p className="text-[10px] text-center text-gray-400 px-4 mt-2 leading-relaxed">
+                <p className="text-[10px] text-center text-gray-600 dark:text-gray-400 px-4 mt-2 leading-relaxed">
                     Sua segurança é nossa prioridade. Para fins de sincronização espiritual entre dispositivos, armazenamos seus dados de progresso de forma criptografada.
                 </p>
             </div>
-        </div>
+        </main>
     );
 };
 

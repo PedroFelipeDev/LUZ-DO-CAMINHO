@@ -6,7 +6,7 @@ import {
 import { getBible, BibleBook, BOOK_NAMES } from '../services/bibleService';
 import { getVerseNotes } from '../services/verseMarks';
 import LocalMarksBanner from './LocalMarksBanner';
-import { referenceToNavKey } from '../services/references';
+import { normalizeText, referenceToNavKey } from '../services/references';
 import LoadError from './LoadError';
 
 /** Before saved replies had their own table they were stored under these names. */
@@ -26,6 +26,8 @@ const JournalView: React.FC<JournalViewProps> = ({ onNavigate }) => {
   const [localVerseNotes, setLocalVerseNotes] = useState<{ key: string; ref: string; text: string }[]>([]);
   const [localFavorites, setLocalFavorites] = useState<Favorite[]>([]);
   const [replies, setReplies] = useState<SavedReply[]>([]);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [query, setQuery] = useState('');
   const [bible, setBible] = useState<BibleBook[]>([]);
 
   // Load Bible books structure once for resolving deep links
@@ -123,16 +125,25 @@ const JournalView: React.FC<JournalViewProps> = ({ onNavigate }) => {
     }
   };
 
-  const chapterNotes = localNotes.filter(note => !isLegacyReplyNote(note));
-  const passages = localFavorites.filter(fav => !isLegacyReplyFavorite(fav));
-  const legacyReplies = activeTab === 'NOTES'
-    ? localNotes.filter(isLegacyReplyNote)
-    : localFavorites.filter(isLegacyReplyFavorite);
+  const noteTitle = (note: Note) => `${BOOK_NAMES[note.book_abbrev] ?? note.book_abbrev} ${note.chapter_index + 1}`;
+  const wanted = normalizeText(query);
+  const matches = (...texts: string[]) => !wanted || texts.some(text => normalizeText(text).includes(wanted));
 
-  const renderReplies = () => (replies.length > 0 || legacyReplies.length > 0) && (
+  const verseNotes = localVerseNotes.filter(note => matches(note.ref, note.text));
+  const chapterNotes = localNotes.filter(note => !isLegacyReplyNote(note) && matches(noteTitle(note), note.text));
+  const passages = localFavorites.filter(fav => !isLegacyReplyFavorite(fav) && matches(fav.verse_ref, fav.text));
+  const visibleReplies = replies.filter(reply => matches(reply.text));
+  const legacyReplies = (activeTab === 'NOTES'
+    ? localNotes.filter(isLegacyReplyNote)
+    : localFavorites.filter(isLegacyReplyFavorite)
+  ).filter(item => matches(item.text));
+  const nothingFound = Boolean(wanted) && !loading && !loadFailed && legacyReplies.length + visibleReplies.length +
+    (activeTab === 'NOTES' ? verseNotes.length + chapterNotes.length : passages.length) === 0;
+
+  const renderReplies = () => (visibleReplies.length > 0 || legacyReplies.length > 0) && (
     <section className="space-y-3 pt-2">
-      <h3 className="text-xs text-gray-500 dark:text-gray-400 uppercase tracking-widest pl-1 mb-1">Respostas da Bíblia AI</h3>
-      {[...replies.map(reply => ({ text: reply.text, reply })), ...legacyReplies.map(({ text }) => ({ text, reply: null }))]
+      <h3 className="text-xs text-gray-600 dark:text-gray-400 uppercase tracking-widest pl-1 mb-1">Respostas da Bíblia AI</h3>
+      {[...visibleReplies.map(reply => ({ text: reply.text, reply })), ...legacyReplies.map(({ text }) => ({ text, reply: null }))]
         .map(({ text, reply }, idx) => (
           <article key={reply ? reply.id : `legacy-${idx}`} className="bg-white dark:bg-white/5 p-5 rounded-2xl border border-gray-100 dark:border-white/10 shadow-sm">
             <p className="whitespace-pre-wrap text-gray-600 dark:text-gray-300 text-sm leading-relaxed">{text}</p>
@@ -150,18 +161,20 @@ const JournalView: React.FC<JournalViewProps> = ({ onNavigate }) => {
     <div className="flex flex-col h-full bg-background-light dark:bg-background-dark animate-in fade-in duration-300">
       
       {/* Top App Bar with Tabs Toggle */}
-      <div className="fixed top-0 left-0 right-0 z-50 bg-background-light/80 dark:bg-background-dark/80 backdrop-blur-md border-b border-gray-100 dark:border-white/5">
+      <div className="shrink-0 z-30 bg-background-light/80 dark:bg-background-dark/80 backdrop-blur-md border-b border-gray-100 dark:border-white/5">
         <div className="flex items-center px-6 h-16 justify-between max-w-2xl mx-auto w-full">
           <button 
             onClick={() => onNavigate && onNavigate(Tab.READING)}
-            className="w-10 h-10 flex items-center justify-start text-gray-400 hover:text-primary transition-colors"
+            aria-label="Voltar à leitura"
+            className="size-11 flex items-center justify-start text-gray-600 dark:text-gray-400 hover:text-gold dark:hover:text-primary transition-colors"
           >
-            <span className="material-symbols-outlined">menu</span>
+            <span aria-hidden="true" className="material-symbols-outlined">arrow_back_ios</span>
           </button>
 
           {/* Toggle Tabs */}
           <div className="flex bg-gray-100 dark:bg-white/5 rounded-xl p-1 shadow-inner">
             <button
+              aria-pressed={activeTab === 'NOTES'}
               onClick={() => {
                 setActiveTab('NOTES');
                 setLoading(true);
@@ -169,12 +182,13 @@ const JournalView: React.FC<JournalViewProps> = ({ onNavigate }) => {
               className={`px-5 py-1.5 rounded-lg text-xs font-bold transition-all ${
                 activeTab === 'NOTES' 
                   ? 'bg-white dark:bg-[#332e18] text-[#1c1a0d] dark:text-white shadow-sm' 
-                  : 'text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'
+                  : 'text-gray-600 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300'
               }`}
             >
               Minhas Notas
             </button>
             <button
+              aria-pressed={activeTab === 'SAVED'}
               onClick={() => {
                 setActiveTab('SAVED');
                 setLoading(true);
@@ -182,23 +196,44 @@ const JournalView: React.FC<JournalViewProps> = ({ onNavigate }) => {
               className={`px-5 py-1.5 rounded-lg text-xs font-bold transition-all ${
                 activeTab === 'SAVED' 
                   ? 'bg-white dark:bg-[#332e18] text-[#1c1a0d] dark:text-white shadow-sm' 
-                  : 'text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'
+                  : 'text-gray-600 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300'
               }`}
             >
               Salvos
             </button>
           </div>
 
-          <div className="flex w-10 items-center justify-end">
-            <div className="w-8 h-8 rounded-full bg-gray-200 dark:bg-white/10 flex items-center justify-center">
-              <span className="material-symbols-outlined text-sm text-gray-500">search</span>
-            </div>
-          </div>
+          <button
+            type="button"
+            aria-label="Pesquisar no diário"
+            aria-expanded={searchOpen}
+            onClick={() => {
+              setSearchOpen(open => !open);
+              setQuery('');
+            }}
+            className="size-11 rounded-full bg-gray-200 dark:bg-white/10 flex items-center justify-center text-gray-700 dark:text-gray-300"
+          >
+            <span aria-hidden="true" className="material-symbols-outlined text-xl">{searchOpen ? 'close' : 'search'}</span>
+          </button>
         </div>
+        {searchOpen && (
+          <div className="px-6 pb-3">
+            <input
+              type="search"
+              autoFocus
+              value={query}
+              onChange={e => setQuery(e.target.value)}
+              aria-label="Pesquisar nas suas anotações e salvos"
+              placeholder="Pesquisar..."
+              className="w-full rounded-full border border-gray-300 bg-white px-4 py-2 text-base dark:border-white/20 dark:bg-[#2a2a2a] dark:text-white"
+            />
+          </div>
+        )}
       </div>
 
       {/* Main Content */}
-      <main className="flex-1 pt-20 pb-32 max-w-2xl mx-auto px-6 w-full overflow-y-auto custom-scrollbar">
+      <main className="min-h-0 flex-1 pb-28 max-w-2xl mx-auto px-6 w-full overflow-y-auto custom-scrollbar">
+        <h1 className="sr-only">Diário</h1>
         <div className="space-y-4 pt-4">
           <LocalMarksBanner onClaimed={() => setReloadCount(n => n + 1)} />
           
@@ -207,6 +242,10 @@ const JournalView: React.FC<JournalViewProps> = ({ onNavigate }) => {
               message="Não foi possível carregar seu diário. Seus registros continuam salvos."
               onRetry={() => setReloadCount(n => n + 1)}
             />
+          )}
+
+          {nothingFound && (
+            <p role="status" className="text-center py-10 text-sm text-gray-600 dark:text-gray-300">Nada encontrado para "{query}".</p>
           )}
 
           {/* Notes Tab View */}
@@ -218,15 +257,15 @@ const JournalView: React.FC<JournalViewProps> = ({ onNavigate }) => {
             ) : (localNotes.length === 0 && localVerseNotes.length === 0 && replies.length === 0) ? (
               <div className="text-center py-20 animate-in fade-in slide-in-from-bottom-4 duration-500">
                 <div className="bg-gray-100 dark:bg-white/5 rounded-full w-20 h-20 flex items-center justify-center mx-auto mb-5 border border-gray-200/50 dark:border-white/5">
-                  <span className="material-symbols-outlined text-gray-400 text-4xl">edit_note</span>
+                  <span aria-hidden="true" className="material-symbols-outlined text-gray-600 dark:text-gray-400 text-4xl">edit_note</span>
                 </div>
                 <h3 className="font-bold text-[#1c1a0d] dark:text-white text-lg mb-1">Seu diário está vazio</h3>
-                <p className="text-gray-500 dark:text-gray-400 text-sm max-w-[280px] mx-auto leading-relaxed">
+                <p className="text-gray-600 dark:text-gray-400 text-sm max-w-[280px] mx-auto leading-relaxed">
                   Navegue pelas Escrituras, selecione versículos e clique em "Anotar" para registrar suas reflexões pessoais.
                 </p>
                 <button 
                   onClick={() => onNavigate && onNavigate(Tab.READING)}
-                  className="mt-6 bg-primary/10 hover:bg-primary/20 text-primary font-bold text-xs px-5 py-2.5 rounded-full transition-all active:scale-[0.98]"
+                  className="mt-6 bg-primary/10 hover:bg-primary/20 text-gold dark:text-primary font-bold text-xs px-5 py-2.5 rounded-full transition-all active:scale-[0.98]"
                 >
                   Abrir Leitura
                 </button>
@@ -234,25 +273,26 @@ const JournalView: React.FC<JournalViewProps> = ({ onNavigate }) => {
             ) : (
               <div className="space-y-6">
                 {/* Verse-level independent notes */}
-                {localVerseNotes.length > 0 && (
+                {verseNotes.length > 0 && (
                   <div className="space-y-3">
-                    <p className="text-xs text-gray-400 uppercase tracking-widest pl-1 mb-1">Anotações por Versículo</p>
+                    <p className="text-xs text-gray-600 dark:text-gray-400 uppercase tracking-widest pl-1 mb-1">Anotações por Versículo</p>
                     <div className="grid gap-4">
-                      {localVerseNotes.map((vnote) => (
+                      {verseNotes.map((vnote) => (
                         <div
                           key={vnote.key}
-                          onClick={() => handleVerseNoteClick(vnote.key)}
                           className="group bg-white dark:bg-white/5 p-5 rounded-2xl border border-gray-100 dark:border-white/10 shadow-sm cursor-pointer hover:bg-primary/5 dark:hover:bg-primary/5 hover:border-primary/20 dark:hover:border-primary/20 transition-all duration-300 relative overflow-hidden"
                         >
                           <div className="absolute left-0 top-0 bottom-0 w-1 bg-transparent group-hover:bg-primary transition-all"></div>
                           <div className="flex items-center justify-between mb-2.5">
                             <div className="flex items-center gap-2">
-                              <span className="material-symbols-outlined text-primary text-xl">edit_note</span>
-                              <h4 className="font-serif font-bold text-[#1c1a0d] dark:text-white text-base leading-tight group-hover:text-primary transition-colors">
-                                {vnote.ref}
+                              <span aria-hidden="true" className="material-symbols-outlined text-gold dark:text-primary text-xl">edit_note</span>
+                              <h4 className="font-serif font-bold text-[#1c1a0d] dark:text-white text-base leading-tight group-hover:text-gold dark:group-hover:text-primary transition-colors">
+                                <button type="button" onClick={() => handleVerseNoteClick(vnote.key)} className="text-left after:absolute after:inset-0">
+                                  {vnote.ref}
+                                </button>
                               </h4>
                             </div>
-                            <span className="material-symbols-outlined text-gray-400 group-hover:text-primary transition-colors text-lg">
+                            <span aria-hidden="true" className="material-symbols-outlined text-gray-600 dark:text-gray-400 group-hover:text-gold dark:group-hover:text-primary transition-colors text-lg">
                               arrow_forward
                             </span>
                           </div>
@@ -268,23 +308,24 @@ const JournalView: React.FC<JournalViewProps> = ({ onNavigate }) => {
                 {/* Chapter reflections */}
                 {chapterNotes.length > 0 && (
                   <div className="space-y-3 pt-2">
-                    <p className="text-xs text-gray-400 uppercase tracking-widest pl-1 mb-1">Reflexões por Capítulo</p>
+                    <p className="text-xs text-gray-600 dark:text-gray-400 uppercase tracking-widest pl-1 mb-1">Reflexões por Capítulo</p>
                     <div className="grid gap-4">
                       {chapterNotes.map((note, idx) => (
                         <div
                           key={note.id || idx}
-                          onClick={() => handleNoteClick(note)}
                           className="group bg-white dark:bg-white/5 p-5 rounded-2xl border border-gray-100 dark:border-white/10 shadow-sm cursor-pointer hover:bg-primary/5 dark:hover:bg-primary/5 hover:border-primary/20 dark:hover:border-primary/20 transition-all duration-300 relative overflow-hidden"
                         >
                           <div className="absolute left-0 top-0 bottom-0 w-1 bg-transparent group-hover:bg-primary transition-all"></div>
                           <div className="flex items-center justify-between mb-2.5">
                             <div className="flex items-center gap-2">
-                              <span className="material-symbols-outlined text-primary text-xl">menu_book</span>
-                              <h4 className="font-serif font-bold text-[#1c1a0d] dark:text-white text-base leading-tight group-hover:text-primary transition-colors">
-                                {BOOK_NAMES[note.book_abbrev] ?? note.book_abbrev} {note.chapter_index + 1}
+                              <span aria-hidden="true" className="material-symbols-outlined text-gold dark:text-primary text-xl">menu_book</span>
+                              <h4 className="font-serif font-bold text-[#1c1a0d] dark:text-white text-base leading-tight group-hover:text-gold dark:group-hover:text-primary transition-colors">
+                                <button type="button" onClick={() => handleNoteClick(note)} className="text-left after:absolute after:inset-0">
+                                  {noteTitle(note)}
+                                </button>
                               </h4>
                             </div>
-                            <span className="material-symbols-outlined text-gray-400 group-hover:text-primary transition-colors text-lg">
+                            <span aria-hidden="true" className="material-symbols-outlined text-gray-600 dark:text-gray-400 group-hover:text-gold dark:group-hover:text-primary transition-colors text-lg">
                               arrow_forward
                             </span>
                           </div>
@@ -310,15 +351,15 @@ const JournalView: React.FC<JournalViewProps> = ({ onNavigate }) => {
             ) : (localFavorites.length === 0 && replies.length === 0) ? (
               <div className="text-center py-20 animate-in fade-in slide-in-from-bottom-4 duration-500">
                 <div className="bg-gray-100 dark:bg-white/5 rounded-full w-20 h-20 flex items-center justify-center mx-auto mb-5 border border-gray-200/50 dark:border-white/5">
-                  <span className="material-symbols-outlined text-gray-400 text-4xl">bookmarks</span>
+                  <span aria-hidden="true" className="material-symbols-outlined text-gray-600 dark:text-gray-400 text-4xl">bookmarks</span>
                 </div>
                 <h3 className="font-bold text-[#1c1a0d] dark:text-white text-lg mb-1">Nenhum capítulo salvo</h3>
-                <p className="text-gray-500 dark:text-gray-400 text-sm max-w-[280px] mx-auto leading-relaxed">
+                <p className="text-gray-600 dark:text-gray-400 text-sm max-w-[280px] mx-auto leading-relaxed">
                   Clique no ícone de marcador ou de estrela durante a leitura para salvar seus capítulos preferidos aqui.
                 </p>
                 <button 
                   onClick={() => onNavigate && onNavigate(Tab.READING)}
-                  className="mt-6 bg-primary/10 hover:bg-primary/20 text-primary font-bold text-xs px-5 py-2.5 rounded-full transition-all active:scale-[0.98]"
+                  className="mt-6 bg-primary/10 hover:bg-primary/20 text-gold dark:text-primary font-bold text-xs px-5 py-2.5 rounded-full transition-all active:scale-[0.98]"
                 >
                   Explorar a Bíblia
                 </button>
@@ -326,24 +367,25 @@ const JournalView: React.FC<JournalViewProps> = ({ onNavigate }) => {
             ) : (
               <div className="space-y-4">
                 {passages.length > 0 && (
-                  <p className="text-xs text-gray-400 uppercase tracking-widest pl-1 mb-2">Seus Capítulos e Versículos Salvos</p>
+                  <p className="text-xs text-gray-600 dark:text-gray-400 uppercase tracking-widest pl-1 mb-2">Seus Capítulos e Versículos Salvos</p>
                 )}
                 <div className="grid gap-4">
                   {passages.map((fav, idx) => (
                     <div
                       key={fav.id || idx}
-                      onClick={() => handleFavoriteClick(fav)}
                       className="group bg-white dark:bg-white/5 p-5 rounded-2xl border border-gray-100 dark:border-white/10 shadow-sm cursor-pointer hover:bg-primary/5 dark:hover:bg-primary/5 hover:border-primary/20 dark:hover:border-primary/20 transition-all duration-300 relative overflow-hidden"
                     >
                       <div className="absolute left-0 top-0 bottom-0 w-1 bg-transparent group-hover:bg-primary transition-all"></div>
                       <div className="flex items-center justify-between mb-2.5">
                         <div className="flex items-center gap-2">
-                          <span className="material-symbols-outlined text-primary filled-icon text-xl">bookmark</span>
-                          <h4 className="font-serif font-bold text-[#1c1a0d] dark:text-white text-lg leading-tight group-hover:text-primary transition-colors">
-                            {canonicalRef(fav.verse_ref)}
+                          <span aria-hidden="true" className="material-symbols-outlined text-gold dark:text-primary filled-icon text-xl">bookmark</span>
+                          <h4 className="font-serif font-bold text-[#1c1a0d] dark:text-white text-lg leading-tight group-hover:text-gold dark:group-hover:text-primary transition-colors">
+                            <button type="button" onClick={() => handleFavoriteClick(fav)} className="text-left after:absolute after:inset-0">
+                              {canonicalRef(fav.verse_ref)}
+                            </button>
                           </h4>
                         </div>
-                        <span className="material-symbols-outlined text-gray-400 group-hover:text-primary transition-colors text-lg">
+                        <span aria-hidden="true" className="material-symbols-outlined text-gray-600 dark:text-gray-400 group-hover:text-gold dark:group-hover:text-primary transition-colors text-lg">
                           arrow_forward
                         </span>
                       </div>
@@ -362,13 +404,14 @@ const JournalView: React.FC<JournalViewProps> = ({ onNavigate }) => {
       </main>
 
       {/* Floating Action Button (FAB) */}
-      <div className="fixed bottom-24 right-6 z-40">
+      <div className="absolute bottom-6 right-6 z-30">
         <button 
           onClick={() => onNavigate && onNavigate(Tab.READING)}
           className="bg-primary hover:bg-[#d9ba0b] text-[#1c1a0d] w-14 h-14 rounded-full shadow-lg flex items-center justify-center active:scale-95 transition-transform group"
-          title="Escrever nova anotação"
+          title="Escolher versículo para anotar"
+          aria-label="Escolher versículo para anotar"
         >
-          <span className="material-symbols-outlined text-3xl font-bold transition-transform group-hover:rotate-90 duration-300">add</span>
+          <span aria-hidden="true" className="material-symbols-outlined text-3xl font-bold transition-transform group-hover:rotate-90 duration-300">add</span>
         </button>
       </div>
     </div>

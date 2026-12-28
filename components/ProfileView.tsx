@@ -3,6 +3,7 @@ import { supabase } from '../services/supabase';
 import { getProfileStats, ProfileStats } from '../services/api';
 import { isEmbeddedAvatar, migrateEmbeddedAvatar, uploadAvatar } from '../services/avatar';
 import AuthView from './AuthView';
+import Modal from './Modal';
 
 const ProfileView: React.FC = () => {
     const [user, setUser] = useState<any>(null);
@@ -179,7 +180,7 @@ const ProfileView: React.FC = () => {
             {/* Top Bar relative to component */}
             <div className="pt-8 pb-6 px-6 relative">
                 <h1 className="text-2xl font-bold text-[#1c1a0d] dark:text-white mb-1 font-serif">Meu Perfil</h1>
-                <p className="text-gray-500 text-sm">Gerencie sua conta e preferências</p>
+                <p className="text-gray-600 dark:text-gray-400 text-sm">Gerencie sua conta e preferências</p>
             </div>
 
             <main className="flex-1 px-6 pb-24 overflow-y-auto custom-scrollbar">
@@ -193,8 +194,8 @@ const ProfileView: React.FC = () => {
                                 className="w-16 h-16 rounded-full border-2 border-primary object-cover"
                             />
                         ) : (
-                            <div className="w-16 h-16 rounded-full bg-primary/20 flex items-center justify-center text-primary border-2 border-primary/50">
-                                <span className="material-symbols-outlined text-3xl">person</span>
+                            <div className="w-16 h-16 rounded-full bg-primary/20 flex items-center justify-center text-gold dark:text-primary border-2 border-primary/50">
+                                <span aria-hidden="true" className="material-symbols-outlined text-3xl">person</span>
                             </div>
                         )}
 
@@ -202,7 +203,7 @@ const ProfileView: React.FC = () => {
                             <h2 className="text-lg font-bold text-[#1c1a0d] dark:text-white leading-tight">
                                 {displayName}
                             </h2>
-                            <p className="text-sm text-gray-500">{user.email}</p>
+                            <p className="text-sm text-gray-600 dark:text-gray-400">{user.email}</p>
                         </div>
                     </div>
 
@@ -210,11 +211,11 @@ const ProfileView: React.FC = () => {
                     <div className="grid grid-cols-2 gap-4 w-full">
                         <div className="bg-white dark:bg-white/5 rounded-2xl p-4 border border-gray-100 dark:border-white/10 text-center shadow-sm">
                             <p className="text-3xl font-bold text-[#1c1a0d] dark:text-[#fcfbf8] mb-1">{statsFailed ? '–' : stats.streakDays}</p>
-                            <p className="text-xs text-gray-500 dark:text-[#fcfbf8]/60 uppercase tracking-widest">Dias Consecutivos</p>
+                            <p className="text-xs text-gray-600 dark:text-[#fcfbf8]/60 uppercase tracking-widest">Dias Consecutivos</p>
                         </div>
                         <div className="bg-white dark:bg-white/5 rounded-2xl p-4 border border-gray-100 dark:border-white/10 text-center shadow-sm">
                             <p className="text-3xl font-bold text-[#1c1a0d] dark:text-[#fcfbf8] mb-1">{statsFailed ? '–' : stats.favoritesCount}</p>
-                            <p className="text-xs text-gray-500 dark:text-[#fcfbf8]/60 uppercase tracking-widest">Favoritos</p>
+                            <p className="text-xs text-gray-600 dark:text-[#fcfbf8]/60 uppercase tracking-widest">Favoritos</p>
                         </div>
                     </div>
 
@@ -225,88 +226,97 @@ const ProfileView: React.FC = () => {
                             className="w-full p-4 flex items-center justify-between hover:bg-gray-50 dark:hover:bg-white/5 transition-colors border-b border-gray-100 dark:border-white/5 group"
                         >
                             <div className="flex items-center gap-3">
-                                <div className="p-2 bg-gray-100 dark:bg-white/5 rounded-lg group-hover:bg-primary/10 group-hover:text-primary transition-colors">
-                                    <span className="material-symbols-outlined text-gray-500 group-hover:text-primary">settings</span>
+                                <div className="p-2 bg-gray-100 dark:bg-white/5 rounded-lg group-hover:bg-primary/10 group-hover:text-gold dark:group-hover:text-primary transition-colors">
+                                    <span aria-hidden="true" className="material-symbols-outlined text-gray-600 dark:text-gray-400 group-hover:text-gold dark:group-hover:text-primary">settings</span>
                                 </div>
                                 <span className="text-[#1c1a0d] dark:text-white font-medium">Configurações</span>
                             </div>
-                            <span className="material-symbols-outlined text-gray-400 text-sm">arrow_forward_ios</span>
+                            <span aria-hidden="true" className="material-symbols-outlined text-gray-600 dark:text-gray-400 text-sm">arrow_forward_ios</span>
                         </button>
                         <button className="w-full p-4 flex items-center justify-between hover:bg-gray-50 dark:hover:bg-white/5 transition-colors border-b border-gray-100 dark:border-white/5 group">
                             <div className="flex items-center gap-3">
-                                <div className="p-2 bg-gray-100 dark:bg-white/5 rounded-lg group-hover:bg-primary/10 group-hover:text-primary transition-colors">
-                                    <span className="material-symbols-outlined text-gray-500 group-hover:text-primary">notifications</span>
+                                <div className="p-2 bg-gray-100 dark:bg-white/5 rounded-lg group-hover:bg-primary/10 group-hover:text-gold dark:group-hover:text-primary transition-colors">
+                                    <span aria-hidden="true" className="material-symbols-outlined text-gray-600 dark:text-gray-400 group-hover:text-gold dark:group-hover:text-primary">notifications</span>
                                 </div>
                                 <span className="text-[#1c1a0d] dark:text-white font-medium">Notificações</span>
                             </div>
-                            <span className="material-symbols-outlined text-gray-400 text-sm">arrow_forward_ios</span>
+                            <span aria-hidden="true" className="material-symbols-outlined text-gray-600 dark:text-gray-400 text-sm">arrow_forward_ios</span>
                         </button>
                         <button className="w-full p-4 flex items-center justify-between hover:bg-gray-50 dark:hover:bg-white/5 transition-colors group">
                             <div className="flex items-center gap-3">
-                                <div className="p-2 bg-gray-100 dark:bg-white/5 rounded-lg group-hover:bg-primary/10 group-hover:text-primary transition-colors">
-                                    <span className="material-symbols-outlined text-gray-500 group-hover:text-primary">help</span>
+                                <div className="p-2 bg-gray-100 dark:bg-white/5 rounded-lg group-hover:bg-primary/10 group-hover:text-gold dark:group-hover:text-primary transition-colors">
+                                    <span aria-hidden="true" className="material-symbols-outlined text-gray-600 dark:text-gray-400 group-hover:text-gold dark:group-hover:text-primary">help</span>
                                 </div>
                                 <span className="text-[#1c1a0d] dark:text-white font-medium">Ajuda</span>
                             </div>
-                            <span className="material-symbols-outlined text-gray-400 text-sm">arrow_forward_ios</span>
+                            <span aria-hidden="true" className="material-symbols-outlined text-gray-600 dark:text-gray-400 text-sm">arrow_forward_ios</span>
                         </button>
                     </div>
 
                     {/* Logout Button */}
                     <button
                         onClick={handleLogout}
-                        className="w-full py-4 rounded-xl border border-red-200 dark:border-red-900/30 text-red-500 font-bold hover:bg-red-50 dark:hover:bg-red-900/10 transition-colors flex items-center justify-center gap-2"
+                        className="w-full py-4 rounded-xl border border-red-200 dark:border-red-900/30 text-red-700 dark:text-red-400 font-bold hover:bg-red-50 dark:hover:bg-red-900/10 transition-colors flex items-center justify-center gap-2"
                     >
-                        <span className="material-symbols-outlined">logout</span>
+                        <span aria-hidden="true" className="material-symbols-outlined">logout</span>
                         Sair da Conta
                     </button>
 
-                    <p className="text-center text-xs text-gray-400">Versão 1.0.0</p>
+                    <p className="text-center text-xs text-gray-600 dark:text-gray-400">Versão 1.0.0</p>
                 </div>
             </main>
 
             {/* Settings Sub-View Overlay */}
             {settingsOpen && (
-                <div className="absolute inset-0 z-50 bg-background-light dark:bg-background-dark flex flex-col animate-in slide-in-from-right duration-300">
+                <Modal
+                    labelledBy="settings-title"
+                    onClose={() => setSettingsOpen(false)}
+                    overlayClassName="absolute inset-0 z-50"
+                    className="h-full bg-background-light dark:bg-background-dark flex flex-col animate-in slide-in-from-right duration-300"
+                >
                     {/* Settings Header */}
                     <div className="flex items-center gap-3 p-6 border-b border-gray-100 dark:border-white/5">
                         <button
+                            type="button"
+                            aria-label="Voltar ao perfil"
                             onClick={() => setSettingsOpen(false)}
-                            className="p-1.5 hover:bg-gray-100 dark:hover:bg-white/5 rounded-full transition-colors flex items-center justify-center text-gray-500"
+                            className="p-1.5 hover:bg-gray-100 dark:hover:bg-white/5 rounded-full transition-colors flex items-center justify-center text-gray-600 dark:text-gray-400"
                         >
-                            <span className="material-symbols-outlined text-2xl font-bold">arrow_back</span>
+                            <span aria-hidden="true" className="material-symbols-outlined text-2xl font-bold">arrow_back</span>
                         </button>
                         <div>
-                            <h2 className="text-xl font-bold text-[#1c1a0d] dark:text-white font-serif">Configurações</h2>
-                            <p className="text-xs text-gray-400">Edite suas credenciais e preferências</p>
+                            <h2 id="settings-title" className="text-xl font-bold text-[#1c1a0d] dark:text-white font-serif">Configurações</h2>
+                            <p className="text-xs text-gray-600 dark:text-gray-400">Edite suas credenciais e preferências</p>
                         </div>
                     </div>
 
                     <div className="flex-1 overflow-y-auto px-6 pt-4 pb-28 space-y-6 custom-scrollbar">
                         {/* Tema Mode Toggle Section */}
                         <div className="space-y-2">
-                            <h3 className="text-xs font-bold text-gray-400 uppercase tracking-wider">Aparência do Aplicativo</h3>
+                            <h3 className="text-xs font-bold text-gray-600 dark:text-gray-400 uppercase tracking-wider">Aparência do Aplicativo</h3>
                             <div className="bg-gray-100 dark:bg-white/5 p-1 rounded-xl flex gap-1 border border-gray-200/50 dark:border-white/5">
                                 <button
+                                    aria-pressed={!isDarkTheme}
                                     onClick={() => changeThemeMode('light')}
                                     className={`flex-1 py-2.5 rounded-lg font-bold text-xs flex items-center justify-center gap-1.5 transition-all ${
                                         !isDarkTheme 
                                             ? 'bg-white text-[#1c1a0d] shadow-sm' 
-                                            : 'text-gray-500 hover:text-gray-400'
+                                            : 'text-gray-600 dark:text-gray-400 hover:text-gray-800'
                                     }`}
                                 >
-                                    <span className="material-symbols-outlined text-sm">light_mode</span>
+                                    <span aria-hidden="true" className="material-symbols-outlined text-sm">light_mode</span>
                                     Modo Claro
                                 </button>
                                 <button
+                                    aria-pressed={isDarkTheme}
                                     onClick={() => changeThemeMode('dark')}
                                     className={`flex-1 py-2.5 rounded-lg font-bold text-xs flex items-center justify-center gap-1.5 transition-all ${
                                         isDarkTheme 
                                             ? 'bg-[#332e18] text-white shadow-sm' 
-                                            : 'text-gray-500 hover:text-gray-400'
+                                            : 'text-gray-600 dark:text-gray-400 hover:text-gray-800'
                                     }`}
                                 >
-                                    <span className="material-symbols-outlined text-sm">dark_mode</span>
+                                    <span aria-hidden="true" className="material-symbols-outlined text-sm">dark_mode</span>
                                     Modo Escuro
                                 </button>
                             </div>
@@ -314,7 +324,7 @@ const ProfileView: React.FC = () => {
 
                         {/* Foto de Perfil Section */}
                         <div className="space-y-4 p-4 bg-white dark:bg-white/5 border border-gray-100 dark:border-white/10 rounded-2xl">
-                            <h3 className="text-xs font-bold text-gray-400 uppercase tracking-wider">Foto de Perfil</h3>
+                            <h3 className="text-xs font-bold text-gray-600 dark:text-gray-400 uppercase tracking-wider">Foto de Perfil</h3>
                             <div className="flex flex-col items-center gap-4 text-center">
                                 <div className="relative">
                                     {avatarInput ? (
@@ -324,8 +334,8 @@ const ProfileView: React.FC = () => {
                                             className="w-24 h-24 rounded-full border-4 border-primary object-cover shadow-md"
                                         />
                                     ) : (
-                                        <div className="w-24 h-24 rounded-full bg-primary/20 flex items-center justify-center text-primary border-4 border-primary/50 shadow-md">
-                                            <span className="material-symbols-outlined text-5xl">person</span>
+                                        <div className="w-24 h-24 rounded-full bg-primary/20 flex items-center justify-center text-gold dark:text-primary border-4 border-primary/50 shadow-md">
+                                            <span aria-hidden="true" className="material-symbols-outlined text-5xl">person</span>
                                         </div>
                                     )}
                                     {updatingAvatar && (
@@ -336,32 +346,34 @@ const ProfileView: React.FC = () => {
                                 </div>
 
                                 <div className="w-full space-y-2">
-                                    <label className="inline-flex items-center gap-2 bg-[#1c1a0d] dark:bg-white text-white dark:text-[#1c1a0d] px-4 py-2.5 rounded-xl font-bold text-xs cursor-pointer shadow-sm hover:opacity-90 transition-all active:scale-95">
-                                        <span className="material-symbols-outlined text-sm">upload</span>
+                                    <label className="inline-flex items-center gap-2 bg-[#1c1a0d] dark:bg-white text-white dark:text-[#1c1a0d] px-4 py-2.5 rounded-xl font-bold text-xs cursor-pointer shadow-sm focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-gold hover:opacity-90 transition-all active:scale-95">
+                                        <span aria-hidden="true" className="material-symbols-outlined text-sm">upload</span>
                                         Selecionar Foto do Aparelho
                                         <input
                                             type="file"
                                             accept="image/*"
                                             onChange={handleFileChange}
                                             disabled={updatingAvatar}
-                                            className="hidden"
+                                            className="sr-only"
                                         />
                                     </label>
-                                    <p className="text-[10px] text-gray-400">Suporta arquivos PNG, JPG ou WEBP. A foto é ajustada automaticamente.</p>
+                                    <p className="text-[10px] text-gray-600 dark:text-gray-400">Suporta arquivos PNG, JPG ou WEBP. A foto é ajustada automaticamente.</p>
                                 </div>
                             </div>
                         </div>
 
                         {/* Credenciais Section */}
                         <div className="space-y-4 p-4 bg-white dark:bg-white/5 border border-gray-100 dark:border-white/10 rounded-2xl">
-                            <h3 className="text-xs font-bold text-gray-400 uppercase tracking-wider">Configurações de Acesso</h3>
+                            <h3 className="text-xs font-bold text-gray-600 dark:text-gray-400 uppercase tracking-wider">Configurações de Acesso</h3>
                             
                             {/* Email Edit */}
                             <div className="space-y-1.5 border-b border-gray-100 dark:border-white/5 pb-4">
-                                <label className="text-[10px] text-gray-400 uppercase font-bold">Endereço de E-mail</label>
+                                <label htmlFor="settings-email" className="text-[10px] text-gray-600 dark:text-gray-400 uppercase font-bold">Endereço de E-mail</label>
                                 <div className="flex gap-2">
                                     <input
+                                        id="settings-email"
                                         type="email"
+                                        autoComplete="email"
                                         value={emailInput}
                                         onChange={(e) => setEmailInput(e.target.value)}
                                         className="flex-1 text-xs bg-gray-50 dark:bg-black/10 border border-gray-200 dark:border-white/10 p-2.5 rounded-xl text-[#1c1a0d] dark:text-white placeholder-gray-400 focus:outline-none focus:border-primary"
@@ -378,10 +390,12 @@ const ProfileView: React.FC = () => {
 
                             {/* Password Edit */}
                             <div className="space-y-1.5 pt-1">
-                                <label className="text-[10px] text-gray-400 uppercase font-bold">Nova Senha</label>
+                                <label htmlFor="settings-password" className="text-[10px] text-gray-600 dark:text-gray-400 uppercase font-bold">Nova Senha</label>
                                 <div className="flex gap-2">
                                     <input
+                                        id="settings-password"
                                         type="password"
+                                        autoComplete="new-password"
                                         value={passwordInput}
                                         onChange={(e) => setPasswordInput(e.target.value)}
                                         placeholder="Digite nova senha..."
@@ -398,7 +412,7 @@ const ProfileView: React.FC = () => {
                             </div>
                         </div>
                     </div>
-                </div>
+                </Modal>
             )}
         </div>
     );

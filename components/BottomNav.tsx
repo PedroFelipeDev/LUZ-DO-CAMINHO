@@ -6,58 +6,40 @@ interface BottomNavProps {
   setActiveTab: (tab: Tab) => void;
 }
 
-const BottomNav: React.FC<BottomNavProps> = ({ activeTab, setActiveTab }) => {
-  const getTabClass = (tab: Tab) => {
-    return activeTab === tab
-      ? "text-primary"
-      : "text-gray-400 dark:text-gray-500 hover:text-primary transition-colors";
-  };
+const ITEMS = [
+  { tab: Tab.READING, icon: 'menu_book', label: 'Leitura' },
+  { tab: Tab.CHAT, icon: 'chat_bubble', label: 'Chat' },
+  { tab: Tab.JOURNAL, icon: 'edit_note', label: 'Diário' },
+  { tab: Tab.PROFILE, icon: 'person', label: 'Perfil' },
+];
 
-  const getIconClass = (tab: Tab) => {
-    return `material-symbols-outlined text-[24px] ${activeTab === tab ? "filled-icon font-bold" : ""}`;
-  };
-
-  return (
-    <nav className="fixed bottom-0 left-0 right-0 bg-white/95 dark:bg-[#1a180d]/95 backdrop-blur-lg border-t border-gray-100 dark:border-white/10 pb-6 pt-2 z-50">
-      <div className="flex items-center justify-between max-w-md mx-auto px-6">
-        <button
-          onClick={() => setActiveTab(Tab.READING)}
-          className={`flex flex-col items-center gap-1 ${getTabClass(Tab.READING)}`}
-        >
-          <span className={getIconClass(Tab.READING)}>menu_book</span>
-          <span className="text-[10px] font-bold uppercase tracking-wider">Leitura</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab(Tab.CHAT)}
-          className={`flex flex-col items-center gap-1 ${getTabClass(Tab.CHAT)}`}
-        >
-          <span className={getIconClass(Tab.CHAT)}>chat_bubble</span>
-          <span className="text-[10px] font-bold uppercase tracking-wider">Chat</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab(Tab.JOURNAL)}
-          className={`flex flex-col items-center gap-1 ${getTabClass(Tab.JOURNAL)}`}
-        >
-          {/* Note: In screenshots Journal uses 'edit_note' or 'auto_stories'. Using edit_note as per latest wireframe */}
-          <span className={getIconClass(Tab.JOURNAL)}>edit_note</span>
-          <span className="text-[10px] font-bold uppercase tracking-wider">Diário</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab(Tab.PROFILE)}
-          className={`flex flex-col items-center gap-1 ${getTabClass(Tab.PROFILE)}`}
-        >
-          <span className={getIconClass(Tab.PROFILE)}>person</span>
-          <span className="text-[10px] font-bold uppercase tracking-wider">Perfil</span>
-        </button>
-
-        {/* Secret Admin Button (Double click profile maybe? For now explicit button for dev) */}
-
-      </div>
-    </nav>
-  );
-};
+const BottomNav: React.FC<BottomNavProps> = ({ activeTab, setActiveTab }) => (
+  <nav
+    aria-label="Principal"
+    className="shrink-0 bg-white/95 dark:bg-[#1a180d]/95 border-t border-gray-100 dark:border-white/10 pb-6 pt-1 short:pb-0 short:pt-0 z-40"
+  >
+    <div className="flex items-center justify-between px-4">
+      {ITEMS.map(({ tab, icon, label }) => {
+        const active = activeTab === tab;
+        return (
+          <button
+            key={tab}
+            type="button"
+            onClick={() => setActiveTab(tab)}
+            aria-current={active ? 'page' : undefined}
+            className={`flex min-h-12 min-w-16 flex-col items-center justify-center gap-1 short:min-h-11 short:flex-row ${
+              active
+                ? 'text-gold dark:text-primary'
+                : 'text-gray-600 dark:text-gray-400 hover:text-gold dark:hover:text-primary transition-colors'
+            }`}
+          >
+            <span aria-hidden="true" className={`material-symbols-outlined text-[24px] ${active ? 'filled-icon font-bold' : ''}`}>{icon}</span>
+            <span className="text-[10px] font-bold uppercase tracking-wider">{label}</span>
+          </button>
+        );
+      })}
+    </div>
+  </nav>
+);
 
 export default BottomNav;

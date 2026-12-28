@@ -3,9 +3,11 @@ import { toggleFavorite, saveNote, getNote, logReading, getFavoriteRefs } from '
 import { getHighlights, getVerseNotes, saveVerseNote, setHighlighted, Highlights, VerseNotes } from '../services/verseMarks';
 import { supabase } from '../services/supabase';
 import { getBible, isNewTestament, BibleBook } from '../services/bibleService';
-import { formatReference, parseNavKey } from '../services/references';
+import { formatReference, normalizeText, parseNavKey } from '../services/references';
 import LoadError from './LoadError';
 import LocalMarksBanner from './LocalMarksBanner';
+import Modal from './Modal';
+import VerseParagraph, { FontSize, SelectedVerseInfo } from './VerseParagraph';
 
 interface RenderedChapter {
   bookAbbrev: string;
@@ -50,118 +52,11 @@ const checkAuth = async (): Promise<boolean> => {
   return true;
 };
 
-export interface SelectedVerseInfo {
-  id: string;
-  bookName: string;
-  chapterNum: number;
-  verseNum: number;
-  text: string;
-}
-
-const VerseParagraph: React.FC<{
-  verseKey: string;
-  verse: string;
-  vIdx: number;
-  fontSize: 'normal' | 'large' | 'xlarge';
-  isSelected: boolean;
-  isSelectionActive: boolean;
-  onToggleSelection: (key: string, info: SelectedVerseInfo) => void;
-  bookName: string;
-  chapterIndex: number;
-  isHighlighted: boolean;
-  hasNote: boolean;
-  isFlashing: boolean;
-}> = ({ verseKey, verse, vIdx, fontSize, isFlashing, isSelected, isSelectionActive, onToggleSelection, bookName, chapterIndex, isHighlighted, hasNote }) => {
-  const timerRef = useRef<any>(null);
-
-  const startPress = (e: React.MouseEvent | React.TouchEvent) => {
-    if (isSelectionActive) return; // Completely ignore when selection is active, relying on onClick
-
-    timerRef.current = setTimeout(() => {
-      if (navigator.vibrate) navigator.vibrate(50);
-      onToggleSelection(verseKey, {
-        id: verseKey,
-        bookName,
-        chapterNum: chapterIndex + 1,
-        verseNum: vIdx + 1,
-        text: verse
-      });
-    }, 700); // 700ms long press
-  };
-
-  const endPress = () => {
-    if (timerRef.current) {
-      clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
-  };
-
-  const cancelPress = () => {
-    if (timerRef.current) {
-      clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
-  };
-
-  const handleParagraphClick = (e: React.MouseEvent) => {
-    // Strictly handle selections on tap/click once selection mode is active
-    if (isSelectionActive) {
-      onToggleSelection(verseKey, {
-        id: verseKey,
-        bookName,
-        chapterNum: chapterIndex + 1,
-        verseNum: vIdx + 1,
-        text: verse
-      });
-    }
-  };
-
-  return (
-    <p
-      id={`verse-${verseKey}`}
-      data-verse={vIdx + 1}
-      onClick={handleParagraphClick}
-      onMouseDown={isSelectionActive ? undefined : startPress}
-      onMouseUp={isSelectionActive ? undefined : endPress}
-      onMouseLeave={isSelectionActive ? undefined : cancelPress}
-      onTouchStart={isSelectionActive ? undefined : startPress}
-      onTouchEnd={isSelectionActive ? undefined : endPress}
-      onTouchMove={isSelectionActive ? undefined : cancelPress}
-      className={`transition-all duration-300 rounded px-2.5 py-1.5 relative cursor-pointer select-none ${
-        isSelected 
-          ? 'bg-primary/25 border-l-4 border-primary pl-4' 
-          : isFlashing
-            ? 'bg-primary/20'
-          : isHighlighted
-            ? 'bg-yellow-200/40 dark:bg-yellow-500/15 border-l-4 border-yellow-400/70 pl-4 shadow-sm'
-            : 'hover:bg-gray-100/50 dark:hover:bg-white/5'
-      }`}
-    >
-      <sup className="text-xs text-primary font-bold mr-1 align-top inline-flex items-center gap-0.5">
-        {vIdx + 1}
-        {hasNote && (
-          <span className="material-symbols-outlined text-[10px] text-primary font-bold filled-icon">edit_note</span>
-        )}
-      </sup>
-      {vIdx === 0 ? (
-        <>
-          <span className="float-left font-bold text-primary mr-2 leading-[0.8] mt-2 mb-[-8px]" style={{ fontSize: fontSize === 'xlarge' ? '4.5rem' : fontSize === 'large' ? '4rem' : '3.5rem' }}>
-            {verse.charAt(0)}
-          </span>
-          {verse.substring(1)}
-        </>
-      ) : (
-        verse
-      )}
-    </p>
-  );
-};
-
 // Sub-component to handle individual chapter state (actions)
 const ChapterSection: React.FC<{
   chapter: RenderedChapter;
   onAnnotate: (chapter: RenderedChapter) => void;
-  fontSize: 'normal' | 'large' | 'xlarge';
+  fontSize: FontSize;
   selectedVerses: { [key: string]: SelectedVerseInfo };
   onToggleSelection: (key: string, info: SelectedVerseInfo) => void;
   isSelectionMode: boolean;
@@ -259,23 +154,24 @@ const ChapterSection: React.FC<{
         <div className="flex items-center justify-around bg-primary/10 dark:bg-primary/5 rounded-2xl p-4">
           <button onClick={handleShare} className="flex flex-col items-center gap-1 group">
             <div className="bg-white dark:bg-[#332e18] p-3 rounded-full shadow-sm group-active:scale-95 transition-all">
-              <span className="material-symbols-outlined text-[#1c1a0d] dark:text-[#fcfbf8]">share</span>
+              <span aria-hidden="true" className="material-symbols-outlined text-[#1c1a0d] dark:text-[#fcfbf8]">share</span>
             </div>
             <span className="text-xs font-medium text-[#1c1a0d] dark:text-[#fcfbf8]">Compartilhar</span>
           </button>
           <button onClick={handleAnnotateAction} className="flex flex-col items-center gap-1 group">
             <div className="bg-white dark:bg-[#332e18] p-3 rounded-full shadow-sm group-active:scale-95 transition-all">
-              <span className="material-symbols-outlined text-[#1c1a0d] dark:text-[#fcfbf8]">edit_note</span>
+              <span aria-hidden="true" className="material-symbols-outlined text-[#1c1a0d] dark:text-[#fcfbf8]">edit_note</span>
             </div>
             <span className="text-xs font-medium text-[#1c1a0d] dark:text-[#fcfbf8]">Anotar</span>
           </button>
           <button
             onClick={handleFavoriteAction}
             disabled={isLoading}
+            aria-pressed={isFavorite}
             className={`flex flex-col items-center gap-1 group ${isLoading ? 'opacity-50' : ''}`}
           >
             <div className="bg-white dark:bg-[#332e18] p-3 rounded-full shadow-sm group-active:scale-95 transition-all">
-              <span className={`material-symbols-outlined ${isFavorite ? 'text-primary filled-icon' : 'text-[#1c1a0d] dark:text-[#fcfbf8]'}`}>
+              <span aria-hidden="true" className={`material-symbols-outlined ${isFavorite ? 'text-gold dark:text-primary filled-icon' : 'text-[#1c1a0d] dark:text-[#fcfbf8]'}`}>
                 star
               </span>
             </div>
@@ -375,7 +271,7 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
   const [currentNote, setCurrentNote] = useState("");
   const [activeNoteChapter, setActiveNoteChapter] = useState<RenderedChapter | null>(null);
 
-  const [fontSize, setFontSize] = useState<'normal' | 'large' | 'xlarge'>('normal');
+  const [fontSize, setFontSize] = useState<FontSize>('normal');
   // Track the key of the chapter currently driving the title/focus
   const [activeChapterKey, setActiveChapterKey] = useState<string | null>(null);
 
@@ -851,10 +747,8 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
   const renderModalContent = () => {
     if (modalStep === 'BOOKS') {
       const filteredBible = bible.filter(book => {
-        const name = book.name || "";
-        const abbrev = book.abbrev || "";
-        const query = bookSearchQuery.toLowerCase();
-        return name.toLowerCase().includes(query) || abbrev.toLowerCase().includes(query);
+        const query = normalizeText(bookSearchQuery);
+        return normalizeText(book.name || "").includes(query) || normalizeText(book.abbrev).includes(query);
       });
 
       const otBooks = filteredBible.filter(b => !isNewTestament(b.abbrev));
@@ -865,9 +759,10 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
           {/* Combobox Search Bar */}
           <div className="px-4 py-3 shrink-0 border-b border-gray-100 dark:border-white/5 flex flex-col gap-2 bg-gray-50/50 dark:bg-white/[0.02]">
             <div className="relative flex items-center">
-              <span className="material-symbols-outlined absolute left-3 text-gray-400 dark:text-gray-500 pointer-events-none select-none text-xl">search</span>
+              <span aria-hidden="true" className="material-symbols-outlined absolute left-3 text-gray-600 dark:text-gray-400 pointer-events-none select-none text-xl">search</span>
               <input
                 type="text"
+                aria-label="Pesquisar livro"
                 placeholder="Pesquisar livro... (ex: Gênesis, mt, sl)"
                 value={bookSearchQuery}
                 onChange={(e) => setBookSearchQuery(e.target.value)}
@@ -875,10 +770,12 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
               />
               {bookSearchQuery && (
                 <button
+                  type="button"
+                  aria-label="Limpar pesquisa"
                   onClick={() => setBookSearchQuery("")}
-                  className="absolute right-3 p-1 rounded-full text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300 flex items-center justify-center"
+                  className="absolute right-3 p-1 rounded-full text-gray-600 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-300 flex items-center justify-center"
                 >
-                  <span className="material-symbols-outlined text-sm font-bold">close</span>
+                  <span aria-hidden="true" className="material-symbols-outlined text-sm font-bold">close</span>
                 </button>
               )}
             </div>
@@ -891,13 +788,15 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
               <div className="flex flex-col gap-3">
                 <div className="flex items-center gap-2">
                   <span className="w-1 h-5 bg-emerald-500 rounded-full"></span>
-                  <h4 className="font-serif text-sm font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">Antigo Testamento</h4>
-                  <span className="text-[10px] bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 px-2 py-0.5 rounded-full font-bold">{otBooks.length}</span>
+                  <h4 className="font-serif text-sm font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider">Antigo Testamento</h4>
+                  <span className="text-[10px] bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 px-2 py-0.5 rounded-full font-bold">{otBooks.length}</span>
                 </div>
                 <div className="grid grid-cols-[repeat(auto-fill,minmax(80px,1fr))] gap-3">
                   {otBooks.map(book => (
                     <button
                       key={book.abbrev}
+                      type="button"
+                      aria-label={book.name}
                       onClick={() => handleBookSelect(book)}
                       className="aspect-square flex flex-col items-center justify-center rounded-2xl bg-emerald-50/40 hover:bg-emerald-50 dark:bg-emerald-500/5 dark:hover:bg-emerald-500/15 border border-emerald-100/50 dark:border-emerald-500/10 hover:border-emerald-300 dark:hover:border-emerald-500/30 text-emerald-800 dark:text-emerald-300 transition-all hover:-translate-y-0.5 shadow-sm p-1 active:scale-95 duration-200 text-center"
                     >
@@ -914,13 +813,15 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
               <div className="flex flex-col gap-3">
                 <div className="flex items-center gap-2">
                   <span className="w-1 h-5 bg-amber-500 rounded-full"></span>
-                  <h4 className="font-serif text-sm font-bold text-amber-600 dark:text-amber-400 uppercase tracking-wider">Novo Testamento</h4>
-                  <span className="text-[10px] bg-amber-500/10 text-amber-600 dark:text-amber-400 px-2 py-0.5 rounded-full font-bold">{ntBooks.length}</span>
+                  <h4 className="font-serif text-sm font-bold text-amber-800 dark:text-amber-400 uppercase tracking-wider">Novo Testamento</h4>
+                  <span className="text-[10px] bg-amber-500/10 text-amber-800 dark:text-amber-400 px-2 py-0.5 rounded-full font-bold">{ntBooks.length}</span>
                 </div>
                 <div className="grid grid-cols-[repeat(auto-fill,minmax(80px,1fr))] gap-3">
                   {ntBooks.map(book => (
                     <button
                       key={book.abbrev}
+                      type="button"
+                      aria-label={book.name}
                       onClick={() => handleBookSelect(book)}
                       className="aspect-square flex flex-col items-center justify-center rounded-2xl bg-amber-50/40 hover:bg-amber-50 dark:bg-amber-500/5 dark:hover:bg-amber-500/15 border border-amber-100/50 dark:border-amber-500/10 hover:border-amber-300 dark:hover:border-amber-500/30 text-amber-800 dark:text-amber-300 transition-all hover:-translate-y-0.5 shadow-sm p-1 active:scale-95 duration-200 text-center"
                     >
@@ -934,8 +835,8 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
 
             {/* Empty State */}
             {otBooks.length === 0 && ntBooks.length === 0 && (
-              <div className="flex flex-col items-center justify-center py-12 text-gray-400 dark:text-gray-500">
-                <span className="material-symbols-outlined text-4xl mb-2">menu_book</span>
+              <div className="flex flex-col items-center justify-center py-12 text-gray-600 dark:text-gray-400">
+                <span aria-hidden="true" className="material-symbols-outlined text-4xl mb-2">menu_book</span>
                 <p className="text-sm font-medium">Nenhum livro encontrado para "{bookSearchQuery}"</p>
               </div>
             )}
@@ -947,7 +848,7 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
       return (
         <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
           <div className="flex items-center gap-2 p-4 pb-2 shrink-0">
-            <button onClick={() => setModalStep('BOOKS')} className="p-1 hover:bg-gray-100 dark:hover:bg-white/5 rounded-full"><span className="material-symbols-outlined text-[#1c1a0d] dark:text-[#fcfbf8]">arrow_back</span></button>
+            <button type="button" aria-label="Voltar aos livros" onClick={() => setModalStep('BOOKS')} className="p-2 hover:bg-gray-100 dark:hover:bg-white/5 rounded-full"><span aria-hidden="true" className="material-symbols-outlined text-[#1c1a0d] dark:text-[#fcfbf8]">arrow_back</span></button>
             <h3 className="font-bold text-lg text-[#1c1a0d] dark:text-[#fcfbf8]">{selectedBook.name}</h3>
           </div>
           <div className="flex-1 overflow-y-auto p-4 pb-16 custom-scrollbar">
@@ -955,11 +856,13 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
               {selectedBook.chapters.map((verses, idx) => (
                 <button
                   key={idx}
+                  type="button"
+                  aria-label={`Capítulo ${idx + 1}, ${verses.length} versículos`}
                   onClick={() => handleChapterSelect(idx)}
-                  className="aspect-square flex flex-col items-center justify-center rounded-lg bg-gray-50 dark:bg-white/5 hover:bg-primary/10 hover:text-primary transition-colors border border-gray-100 dark:border-white/10 relative shadow-sm"
+                  className="aspect-square flex flex-col items-center justify-center rounded-lg bg-gray-50 dark:bg-white/5 hover:bg-primary/10 hover:text-gold dark:hover:text-primary transition-colors border border-gray-100 dark:border-white/10 relative shadow-sm"
                 >
                   <span className="font-bold text-xl text-[#1c1a0d] dark:text-[#fcfbf8]">{idx + 1}</span>
-                  <span className="text-[10px] text-gray-400 absolute bottom-1 right-1">{verses.length}</span>
+                  <span className="text-[10px] text-gray-600 dark:text-gray-400 absolute bottom-1 right-1">{verses.length}</span>
                 </button>
               ))}
             </div>
@@ -972,7 +875,7 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
       return (
         <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
           <div className="flex items-center gap-2 p-4 pb-2 shrink-0">
-            <button onClick={() => setModalStep('CHAPTERS')} className="p-1 hover:bg-gray-100 dark:hover:bg-white/5 rounded-full"><span className="material-symbols-outlined text-[#1c1a0d] dark:text-[#fcfbf8]">arrow_back</span></button>
+            <button type="button" aria-label="Voltar aos capítulos" onClick={() => setModalStep('CHAPTERS')} className="p-2 hover:bg-gray-100 dark:hover:bg-white/5 rounded-full"><span aria-hidden="true" className="material-symbols-outlined text-[#1c1a0d] dark:text-[#fcfbf8]">arrow_back</span></button>
             <h3 className="font-bold text-lg text-[#1c1a0d] dark:text-[#fcfbf8]">{selectedBook.name} {selectedChapterIdx + 1}</h3>
           </div>
           <div className="flex-1 overflow-y-auto p-4 pb-16 custom-scrollbar">
@@ -980,8 +883,10 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
               {verses.map((_, idx) => (
                 <button
                   key={idx}
+                  type="button"
+                  aria-label={`Versículo ${idx + 1}`}
                   onClick={() => handleVerseSelect(idx)}
-                  className="aspect-square flex items-center justify-center rounded-lg bg-gray-50 dark:bg-white/5 hover:bg-primary/10 hover:text-primary transition-colors border border-gray-100 dark:border-white/10 shadow-sm"
+                  className="aspect-square flex items-center justify-center rounded-lg bg-gray-50 dark:bg-white/5 hover:bg-primary/10 hover:text-gold dark:hover:text-primary transition-colors border border-gray-100 dark:border-white/10 shadow-sm"
                 >
                   <span className="font-bold text-xl text-[#1c1a0d] dark:text-[#fcfbf8]">{idx + 1}</span>
                 </button>
@@ -1007,15 +912,17 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
             <>
               <div className="flex items-center gap-2">
                 <button
+                  type="button"
+                  aria-label="Cancelar seleção"
                   onClick={() => {
                     setSelectedVerses({});
                     setIsSelectionMode(false);
                   }}
-                  className="p-1 hover:bg-black/10 rounded-full transition-colors flex items-center justify-center"
+                  className="p-2 hover:bg-black/10 rounded-full transition-colors flex items-center justify-center"
                 >
-                  <span className="material-symbols-outlined text-2xl font-bold">close</span>
+                  <span aria-hidden="true" className="material-symbols-outlined text-2xl font-bold">close</span>
                 </button>
-                <span className="font-bold text-sm font-sans shrink-0">
+                <span role="status" className="font-bold text-sm font-sans shrink-0">
                   {Object.keys(selectedVerses).length} sel.
                 </span>
               </div>
@@ -1028,7 +935,7 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
                     Object.keys(selectedVerses).length === 0 ? 'opacity-40 cursor-not-allowed' : ''
                   }`}
                 >
-                  <span className="material-symbols-outlined text-xs sm:text-sm font-bold">edit_note</span>
+                  <span aria-hidden="true" className="material-symbols-outlined text-xs sm:text-sm font-bold">edit_note</span>
                   Anotar
                 </button>
 
@@ -1039,7 +946,7 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
                     Object.keys(selectedVerses).length === 0 ? 'opacity-40 cursor-not-allowed' : ''
                   }`}
                 >
-                  <span className="material-symbols-outlined text-xs sm:text-sm font-bold">
+                  <span aria-hidden="true" className="material-symbols-outlined text-xs sm:text-sm font-bold">
                     {isAllHighlighted ? 'ink_eraser' : 'border_color'}
                   </span>
                   {isAllHighlighted ? 'Apagar' : 'Destacar'}
@@ -1052,7 +959,7 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
                     Object.keys(selectedVerses).length === 0 ? 'opacity-40 cursor-not-allowed' : ''
                   }`}
                 >
-                  <span className="material-symbols-outlined text-xs sm:text-sm font-bold">content_copy</span>
+                  <span aria-hidden="true" className="material-symbols-outlined text-xs sm:text-sm font-bold">content_copy</span>
                   Copiar
                 </button>
 
@@ -1063,7 +970,7 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
                     Object.keys(selectedVerses).length === 0 ? 'opacity-40 cursor-not-allowed' : 'hover:bg-black/80'
                   }`}
                 >
-                  <span className="material-symbols-outlined text-xs sm:text-sm">bookmark</span>
+                  <span aria-hidden="true" className="material-symbols-outlined text-xs sm:text-sm">bookmark</span>
                   Salvar
                 </button>
               </div>
@@ -1071,25 +978,27 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
           ) : (
             <>
               <button
+                type="button"
+                aria-haspopup="dialog"
                 onClick={openModal}
                 className="flex items-center gap-1 text-[#1c1a0d] dark:text-[#fcfbf8] font-bold text-lg hover:opacity-70 transition-opacity"
               >
                 {currentTitle}
-                <span className="material-symbols-outlined text-primary text-2xl">expand_more</span>
+                <span aria-hidden="true" className="material-symbols-outlined text-gold dark:text-primary text-2xl">expand_more</span>
               </button>
 
               <div className="flex items-center gap-4">
-                <button onClick={toggleTheme} className="text-primary hover:bg-primary/10 p-2 rounded-full transition-colors flex items-center justify-center" title={isDarkMode ? "Modo Claro" : "Modo Escuro"}>
-                  <span className="material-symbols-outlined">
+                <button onClick={toggleTheme} className="text-gold dark:text-primary hover:bg-primary/10 p-2 rounded-full transition-colors flex items-center justify-center" title={isDarkMode ? "Modo Claro" : "Modo Escuro"} aria-label={isDarkMode ? "Usar modo claro" : "Usar modo escuro"}>
+                  <span aria-hidden="true" className="material-symbols-outlined">
                     {isDarkMode ? 'light_mode' : 'dark_mode'}
                   </span>
                 </button>
-                <button onClick={cycleFontSize} className="text-primary hover:bg-primary/10 p-2 rounded-full transition-colors flex items-center justify-center">
-                  <span className="material-symbols-outlined">text_fields</span>
+                <button type="button" aria-label={`Tamanho do texto: ${fontSize === 'normal' ? 'normal' : fontSize === 'large' ? 'grande' : 'muito grande'}`} onClick={cycleFontSize} className="text-gold dark:text-primary hover:bg-primary/10 p-2 rounded-full transition-colors flex items-center justify-center">
+                  <span aria-hidden="true" className="material-symbols-outlined">text_fields</span>
                   <span className="text-[10px] ml-1 font-bold">{fontSize === 'normal' ? 'A' : fontSize === 'large' ? 'A+' : 'A++'}</span>
                 </button>
-                <button onClick={() => activeChapter && handleToggleFavorite(activeChapter)} className="text-primary hover:bg-primary/10 p-2 rounded-full transition-colors">
-                  <span className={`material-symbols-outlined ${headerIsFavorite ? 'filled-icon' : ''}`}>
+                <button type="button" aria-label="Favoritar capítulo" aria-pressed={headerIsFavorite} onClick={() => activeChapter && handleToggleFavorite(activeChapter)} className="text-gold dark:text-primary hover:bg-primary/10 p-2 rounded-full transition-colors">
+                  <span aria-hidden="true" className={`material-symbols-outlined ${headerIsFavorite ? 'filled-icon' : ''}`}>
                     {headerIsFavorite ? 'bookmark' : 'bookmark_border'}
                   </span>
                 </button>
@@ -1101,37 +1010,47 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
 
       {/* Navigation Modal */}
       {modalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex flex-col justify-end sm:justify-center items-center backdrop-blur-sm animate-in fade-in duration-200 p-4">
-          <div className="bg-white dark:bg-[#1e1e1e] w-full max-w-2xl h-[80vh] sm:h-[70vh] rounded-3xl shadow-2xl flex flex-col overflow-hidden animate-in slide-in-from-bottom duration-300">
+        <Modal
+          labelledBy="picker-title"
+          onClose={() => setModalOpen(false)}
+          overlayClassName="fixed inset-0 z-50 bg-black/50 flex flex-col justify-end sm:justify-center items-center backdrop-blur-sm animate-in fade-in duration-200 p-4"
+          className="bg-white dark:bg-[#1e1e1e] w-full max-w-2xl h-[80vh] sm:h-[70vh] rounded-3xl shadow-2xl flex flex-col overflow-hidden animate-in slide-in-from-bottom duration-300"
+        >
             <div className="flex items-center justify-between p-4 border-b border-gray-100 dark:border-gray-800 shrink-0">
-              <span className="font-bold text-lg text-[#1c1a0d] dark:text-[#fcfbf8]">
+              <span id="picker-title" className="font-bold text-lg text-[#1c1a0d] dark:text-[#fcfbf8]">
                 {modalStep === 'BOOKS' ? 'Selecionar Livro' :
                   modalStep === 'CHAPTERS' ? 'Selecionar Capítulo' : 'Selecionar Versículo'}
               </span>
-              <button onClick={() => setModalOpen(false)} className="p-2 hover:bg-gray-100 dark:hover:bg-white/5 rounded-full">
-                <span className="material-symbols-outlined text-[#1c1a0d] dark:text-[#fcfbf8]">close</span>
+              <button type="button" aria-label="Fechar" onClick={() => setModalOpen(false)} className="p-2 hover:bg-gray-100 dark:hover:bg-white/5 rounded-full">
+                <span aria-hidden="true" className="material-symbols-outlined text-[#1c1a0d] dark:text-[#fcfbf8]">close</span>
               </button>
             </div>
             <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
               {renderModalContent()}
             </div>
-          </div>
-        </div>
+        </Modal>
       )}
 
       {/* Custom Chapter Swap Confirmation Modal */}
       {swapConfirmOpen && (
-        <div className="fixed inset-0 z-[100] bg-black/60 flex flex-col justify-end sm:justify-center items-center backdrop-blur-sm animate-in fade-in duration-200 p-4">
-          <div className="bg-white dark:bg-[#1e1e1e] w-full max-w-md rounded-3xl shadow-2xl p-6 flex flex-col items-center text-center animate-in slide-in-from-bottom duration-300">
+        <Modal
+          labelledBy="swap-title"
+          onClose={() => {
+            setSwapConfirmOpen(false);
+            setPendingSwapData(null);
+          }}
+          overlayClassName="fixed inset-0 z-[100] bg-black/60 flex flex-col justify-end sm:justify-center items-center backdrop-blur-sm animate-in fade-in duration-200 p-4"
+          className="bg-white dark:bg-[#1e1e1e] w-full max-w-md rounded-3xl shadow-2xl p-6 flex flex-col items-center text-center animate-in slide-in-from-bottom duration-300"
+        >
             <div className="bg-primary/10 p-4 rounded-full mb-4 flex items-center justify-center">
-              <span className="material-symbols-outlined text-primary text-4xl">warning</span>
+              <span aria-hidden="true" className="material-symbols-outlined text-gold dark:text-primary text-4xl">warning</span>
             </div>
             
-            <h3 className="font-serif text-xl font-bold text-[#1c1a0d] dark:text-[#fcfbf8] mb-3">
+            <h3 id="swap-title" className="font-serif text-xl font-bold text-[#1c1a0d] dark:text-[#fcfbf8] mb-3">
               Mudar de Capítulo?
             </h3>
             
-            <p className="text-sm text-gray-500 dark:text-gray-400 mb-6 leading-relaxed">
+            <p className="text-sm text-gray-600 dark:text-gray-400 mb-6 leading-relaxed">
               Você só pode selecionar versículos do mesmo capítulo. Deseja descartar a seleção anterior e iniciar uma nova neste capítulo?
             </p>
             
@@ -1159,48 +1078,55 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
                 Sim
               </button>
             </div>
-          </div>
-        </div>
+        </Modal>
       )}
 
       {/* Note Modal */}
       {noteModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex flex-col justify-end sm:justify-center items-center backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="bg-white dark:bg-[#1e1e1e] w-full max-w-2xl h-[60vh] sm:h-[400px] rounded-t-3xl sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden animate-in slide-in-from-bottom duration-300">
+        <Modal
+          labelledBy="note-title"
+          onClose={() => setNoteModalOpen(false)}
+          overlayClassName="fixed inset-0 z-50 bg-black/50 flex flex-col justify-end sm:justify-center items-center backdrop-blur-sm animate-in fade-in duration-200"
+          className="bg-white dark:bg-[#1e1e1e] w-full max-w-2xl h-[60vh] sm:h-[400px] rounded-t-3xl sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden animate-in slide-in-from-bottom duration-300"
+        >
             <div className="flex items-center justify-between p-4 border-b border-gray-100 dark:border-gray-800">
-              <span className="font-bold text-lg text-[#1c1a0d] dark:text-[#fcfbf8] flex items-center gap-2">
-                <span className="material-symbols-outlined text-primary">edit_note</span>
+              <span id="note-title" className="font-bold text-lg text-[#1c1a0d] dark:text-[#fcfbf8] flex items-center gap-2">
+                <span aria-hidden="true" className="material-symbols-outlined text-gold dark:text-primary">edit_note</span>
                 Anotação: {activeNoteChapter?.bookName} {activeNoteChapter?.chapterIndex !== undefined ? activeNoteChapter.chapterIndex + 1 : ''}
               </span>
               <div className="flex items-center gap-2">
-                <button onClick={handleSaveNote} className="text-primary font-bold px-3 py-1 rounded-full hover:bg-primary/10 transition-colors">
+                <button onClick={handleSaveNote} className="text-gold dark:text-primary font-bold px-3 py-1 rounded-full hover:bg-primary/10 transition-colors">
                   Salvar
                 </button>
-                <button onClick={() => setNoteModalOpen(false)} className="p-2 hover:bg-gray-100 dark:hover:bg-white/5 rounded-full">
-                  <span className="material-symbols-outlined text-[#1c1a0d] dark:text-[#fcfbf8]">close</span>
+                <button type="button" aria-label="Fechar" onClick={() => setNoteModalOpen(false)} className="p-2 hover:bg-gray-100 dark:hover:bg-white/5 rounded-full">
+                  <span aria-hidden="true" className="material-symbols-outlined text-[#1c1a0d] dark:text-[#fcfbf8]">close</span>
                 </button>
               </div>
             </div>
             <div className="flex-1 p-4">
               <textarea
                 className="w-full h-full resize-none bg-transparent border-none outline-none text-lg text-[#1c1a0d] dark:text-[#e0e0e0] placeholder-gray-400"
+                aria-label="Texto da anotação"
                 placeholder="Escreva suas reflexões sobre este capítulo..."
                 value={currentNote}
                 onChange={(e) => setCurrentNote(e.target.value)}
                 autoFocus
               />
             </div>
-          </div>
-        </div>
+        </Modal>
       )}
 
       {/* Independent Verse Note Modal */}
       {verseNoteModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex flex-col justify-end sm:justify-center items-center backdrop-blur-sm animate-in fade-in duration-200 p-4">
-          <div className="bg-white dark:bg-[#1e1e1e] w-full max-w-lg rounded-3xl shadow-2xl flex flex-col overflow-hidden animate-in slide-in-from-bottom duration-300">
+        <Modal
+          labelledBy="verse-note-title"
+          onClose={() => setVerseNoteModalOpen(false)}
+          overlayClassName="fixed inset-0 z-50 bg-black/50 flex flex-col justify-end sm:justify-center items-center backdrop-blur-sm animate-in fade-in duration-200 p-4"
+          className="bg-white dark:bg-[#1e1e1e] w-full max-w-lg rounded-3xl shadow-2xl flex flex-col overflow-hidden animate-in slide-in-from-bottom duration-300"
+        >
             <div className="flex items-center justify-between p-5 border-b border-gray-100 dark:border-white/5 bg-gray-50/50 dark:bg-black/10">
-              <span className="font-bold text-base text-[#1c1a0d] dark:text-[#fcfbf8] flex items-center gap-2">
-                <span className="material-symbols-outlined text-primary">edit_note</span>
+              <span id="verse-note-title" className="font-bold text-base text-[#1c1a0d] dark:text-[#fcfbf8] flex items-center gap-2">
+                <span aria-hidden="true" className="material-symbols-outlined text-gold dark:text-primary">edit_note</span>
                 Anotação: {activeVerseNoteRef}
               </span>
               <div className="flex items-center gap-2 shrink-0">
@@ -1211,31 +1137,34 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
                   Salvar
                 </button>
                 <button
+                  type="button"
+                  aria-label="Fechar"
                   onClick={() => setVerseNoteModalOpen(false)}
                   className="p-1.5 hover:bg-gray-100 dark:hover:bg-white/5 rounded-full"
                 >
-                  <span className="material-symbols-outlined text-[#1c1a0d] dark:text-[#fcfbf8]">close</span>
+                  <span aria-hidden="true" className="material-symbols-outlined text-[#1c1a0d] dark:text-[#fcfbf8]">close</span>
                 </button>
               </div>
             </div>
             <div className="p-5 h-64">
               <textarea
                 className="w-full h-full resize-none bg-transparent border-none outline-none text-base text-[#1c1a0d] dark:text-[#e0e0e0] placeholder-gray-400 font-sans leading-relaxed"
+                aria-label="Texto da anotação"
                 placeholder="Escreva sua anotação pessoal independente para este versículo..."
                 value={currentVerseNoteText}
                 onChange={(e) => setCurrentVerseNoteText(e.target.value)}
                 autoFocus
               />
             </div>
-          </div>
-        </div>
+        </Modal>
       )}
 
       {/* Main Content with Infinite Scroll */}
-      <div
+      <main
         ref={containerRef}
         className="flex-1 overflow-y-auto relative no-scrollbar"
       >
+        <h1 className="sr-only">Leitura da Bíblia</h1>
         <div ref={topSentinelRef} className="h-4 w-full" />
 
         <div className="max-w-2xl mx-auto px-6 py-6 space-y-12">
@@ -1264,7 +1193,7 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
         <div ref={bottomSentinelRef} className="h-20 w-full flex items-center justify-center">
           {isFetchingRef.current && <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin"></div>}
         </div>
-      </div>
+      </main>
     </div>
   );
 };

@@ -10,6 +10,15 @@ if (!isSupabaseConfigured) {
     console.error("Missing Supabase environment variables");
 }
 
+// Read before the client starts, because it removes these values from the address
+const linkParams = new URLSearchParams(window.location.hash.slice(1));
+
+/** What an e-mail link brought: a password recovery, or a failure such as an expired link. */
+export const authLink = {
+    isRecovery: linkParams.get('type') === 'recovery' && linkParams.has('access_token'),
+    failed: linkParams.has('error_code') || linkParams.has('error'),
+};
+
 export const supabase = createClient(
     supabaseUrl || 'http://supabase.invalid',
     supabaseAnonKey || 'not-configured',

@@ -27,9 +27,10 @@ beforeEach(() => {
 
 /** Long press, then taps: the way a reader selects several verses. */
 const longPress = async (el: HTMLElement) => {
-  fireEvent.mouseDown(el);
+  fireEvent.pointerDown(el);
   await new Promise((r) => setTimeout(r, 750));
-  fireEvent.mouseUp(el);
+  fireEvent.pointerUp(el);
+  fireEvent.click(el, { detail: 1 });
 };
 
 describe('ReadingView', () => {
@@ -88,6 +89,103 @@ describe('ReadingView', () => {
   });
 });
 
+describe('reading interaction', () => {
+  const openReader = async () => {
+    const { default: ReadingView } = await load(() => import('../components/ReadingView'));
+    render(<ReadingView />);
+    await screen.findByRole('heading', { name: 'Gênesis 1' });
+  };
+
+  it('selects exactly one verse per long press, then toggles by click (LDC-010)', async () => {
+    await openReader();
+    await longPress(document.getElementById('verse-gn-0-3')!);
+    expect(screen.getByRole('status').textContent).toBe('1 sel.');
+    fireEvent.click(document.getElementById('verse-gn-0-4')!, { detail: 1 });
+    expect(screen.getByRole('status').textContent).toBe('2 sel.');
+  });
+
+  it('does not select while scrolling', async () => {
+    await openReader();
+    const verse = document.getElementById('verse-gn-0-3')!;
+    fireEvent.pointerDown(verse, { clientX: 10, clientY: 10 });
+    fireEvent.pointerCancel(verse);
+    await new Promise((r) => setTimeout(r, 750));
+    expect(screen.queryByText(/sel\./)).toBeNull();
+  });
+
+  it('selects verses with the keyboard (LDC-019)', async () => {
+    await openReader();
+    screen.getByRole('button', { name: 'Selecionar versículo 1' }).focus();
+    await userEvent.keyboard('{ArrowDown}{ArrowDown}{Enter}');
+    expect(screen.getByRole('button', { name: 'Selecionar versículo 3' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('status').textContent).toBe('1 sel.');
+  });
+
+  it('opens the book picker as a dialog that closes with Escape and returns focus (LDC-019)', async () => {
+    await openReader();
+    const opener = screen.getByRole('button', { name: /Gênesis 1/ });
+    await userEvent.click(opener);
+    const dialog = screen.getByRole('dialog', { name: 'Selecionar Livro' });
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    await userEvent.tab({ shift: true });
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it('finds books typed without accents (LDC-028)', async () => {
+    await openReader();
+    await userEvent.click(screen.getByRole('button', { name: /Gênesis 1/ }));
+    await userEvent.type(screen.getByRole('textbox', { name: 'Pesquisar livro' }), 'joao');
+    expect(screen.getByRole('button', { name: 'João' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Gênesis' })).toBeNull();
+  });
+
+  it('gives every button a name (LDC-019)', async () => {
+    await openReader();
+    const unnamed = screen.getAllByRole('button').filter((b) => {
+      const visible = b.cloneNode(true) as HTMLElement;
+      visible.querySelectorAll('[aria-hidden]').forEach((n) => n.remove());
+      return !b.getAttribute('aria-label') && !visible.textContent!.trim();
+    });
+    expect(unnamed.map((b) => b.outerHTML)).toEqual([]);
+  });
+});
+
+describe('password recovery (LDC-007)', () => {
+  it('requests a link without revealing whether the account exists', async () => {
+    const { default: AuthView } = await load(() => import('../components/AuthView'));
+    const { supabase } = await import('../services/supabase');
+    const reset = vi.spyOn(supabase.auth, 'resetPasswordForEmail').mockResolvedValue({ data: {}, error: null });
+    render(<AuthView />);
+    await userEvent.click(screen.getByRole('button', { name: 'Esqueci minha senha' }));
+    expect(screen.getByRole('alert').textContent).toContain('Digite seu e-mail');
+    await userEvent.type(screen.getByLabelText('E-mail'), 'a@example.test');
+    await userEvent.click(screen.getByRole('button', { name: 'Esqueci minha senha' }));
+    expect(reset).toHaveBeenCalledWith('a@example.test', { redirectTo: window.location.origin });
+    expect((await screen.findByRole('status')).textContent).toContain('Se este e-mail tiver uma conta');
+  });
+
+  it('checks and saves the new password', async () => {
+    const { default: NewPasswordView } = await load(() => import('../components/NewPasswordView'));
+    const { supabase } = await import('../services/supabase');
+    const update = vi.spyOn(supabase.auth, 'updateUser').mockResolvedValue({ data: {}, error: null } as any);
+    const onDone = vi.fn();
+    render(<NewPasswordView onDone={onDone} />);
+    await userEvent.type(screen.getByLabelText('Nova senha'), 'synthetic-1');
+    await userEvent.type(screen.getByLabelText('Repita a nova senha'), 'synthetic-2');
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar nova senha' }));
+    expect(screen.getByRole('alert').textContent).toContain('não são iguais');
+    expect(update).not.toHaveBeenCalled();
+    await userEvent.clear(screen.getByLabelText('Repita a nova senha'));
+    await userEvent.type(screen.getByLabelText('Repita a nova senha'), 'synthetic-1');
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar nova senha' }));
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(update).toHaveBeenCalledWith({ password: 'synthetic-1' });
+  });
+});
+
 describe('JournalView', () => {
   it('shows an error with retry, not an empty diary, when loading fails (LDC-014)', async () => {
     signInAs(USER_A);
@@ -108,5 +206,20 @@ describe('JournalView', () => {
     await userEvent.click(await screen.findByText('João 3:10'));
     expect(localStorage.getItem('pending_nav_chapter')).toBe('jo-2-10');
     expect(onNavigate).toHaveBeenCalledWith('reading');
+  });
+
+  it('searches notes without needing accents (LDC-027)', async () => {
+    signInAs(USER_A);
+    db.seed('notes', [
+      { user_id: USER_A, book_abbrev: 'jo', chapter_index: 2, text: 'oração da manhã' },
+      { user_id: USER_A, book_abbrev: 'gn', chapter_index: 0, text: 'criação' },
+    ]);
+    const { default: JournalView } = await load(() => import('../components/JournalView'));
+    render(<JournalView />);
+    await screen.findByRole('button', { name: 'João 3' });
+    await userEvent.click(screen.getByRole('button', { name: 'Pesquisar no diário' }));
+    await userEvent.type(screen.getByRole('searchbox'), 'oracao');
+    expect(screen.getByRole('button', { name: 'João 3' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Gênesis 1' })).toBeNull();
   });
 });

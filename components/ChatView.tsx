@@ -142,17 +142,17 @@ const ChatView: React.FC<ChatViewProps> = ({ onNavigate }) => {
     <div className="flex flex-col h-full bg-background-light dark:bg-background-dark">
       {/* TopAppBar */}
       <header className="sticky top-0 z-10 flex items-center bg-background-light/80 dark:bg-background-dark/80 backdrop-blur-md p-4 border-b border-gray-100 dark:border-gray-800 justify-between">
-        <div className="text-[#1c1a0d] dark:text-white flex size-10 shrink-0 items-center justify-center cursor-pointer hover:bg-black/5 dark:hover:bg-white/5 rounded-full transition-colors">
-          <span className="material-symbols-outlined">arrow_back_ios</span>
-        </div>
-        <h2 className="text-[#1c1a0d] dark:text-white text-lg font-bold leading-tight tracking-[-0.015em] flex-1 text-center">Conversar com a Bíblia</h2>
-        <button onClick={handleNewConversation} className="text-primary hover:bg-primary/10 size-10 shrink-0 flex items-center justify-center rounded-full transition-colors" title="Nova Conversa">
-          <span className="material-symbols-outlined">add_comment</span>
+        <button type="button" onClick={() => onNavigate(Tab.READING)} aria-label="Voltar à leitura" className="text-[#1c1a0d] dark:text-white flex size-11 shrink-0 items-center justify-center hover:bg-black/5 dark:hover:bg-white/5 rounded-full transition-colors">
+          <span aria-hidden="true" className="material-symbols-outlined">arrow_back_ios</span>
+        </button>
+        <h1 className="text-[#1c1a0d] dark:text-white text-lg font-bold leading-tight tracking-[-0.015em] flex-1 text-center">Conversar com a Bíblia</h1>
+        <button onClick={handleNewConversation} className="text-gold dark:text-primary hover:bg-primary/10 size-11 shrink-0 flex items-center justify-center rounded-full transition-colors" title="Nova Conversa" aria-label="Nova conversa">
+          <span aria-hidden="true" className="material-symbols-outlined">add_comment</span>
         </button>
       </header>
 
       {/* Chat Area */}
-      <main className="flex-1 overflow-y-auto p-4 space-y-6 pb-48">
+      <main className="relative min-h-0 flex-1 overflow-y-auto p-4 space-y-6">
         {historyFailed && (
           <p role="status" className="text-center text-xs text-gray-600 dark:text-gray-300">
             Não foi possível carregar as conversas anteriores. Elas continuam salvas.
@@ -176,24 +176,27 @@ const ChatView: React.FC<ChatViewProps> = ({ onNavigate }) => {
 
             <div className={`flex flex-1 flex-col gap-1 relative ${msg.role === 'user' ? 'items-end' : 'items-start'}`}>
               <div className="flex items-center gap-2 mx-1">
-                <p className="text-[#9c9049] text-[12px] font-medium leading-normal">
+                <p className="text-gold dark:text-[#b8ac66] text-[12px] font-medium leading-normal">
                   {msg.role === 'user' ? 'Você' : 'Bíblia AI'}
                 </p>
                 {msg.role === 'model' && !msg.isStreaming && !msg.error && msg.id !== WELCOME.id && (
                   <div className="relative">
                     <button 
+                      type="button"
+                      aria-label="Salvar resposta"
+                      aria-expanded={openSaveMenuId === msg.id}
                       onClick={() => setOpenSaveMenuId(openSaveMenuId === msg.id ? null : msg.id)}
-                      className="text-gray-400 hover:text-primary transition-colors flex items-center justify-center"
+                      className="text-gray-600 dark:text-gray-400 hover:text-gold dark:hover:text-primary transition-colors flex size-8 items-center justify-center"
                     >
-                      <span className="material-symbols-outlined text-[14px]">more_horiz</span>
+                      <span aria-hidden="true" className="material-symbols-outlined text-[14px]">more_horiz</span>
                     </button>
                     {openSaveMenuId === msg.id && (
                       <div className="absolute top-full left-0 mt-1 bg-white dark:bg-[#1e1e1e] border border-gray-100 dark:border-gray-700 rounded-lg shadow-lg overflow-hidden z-20 min-w-[150px]">
                         <button onClick={() => handleSaveAIResponse(msg.text, 'favorite')} className="w-full text-left px-3 py-2 text-xs text-[#1c1a0d] dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-white/5 flex items-center gap-2 border-b border-gray-100 dark:border-gray-700">
-                          <span className="material-symbols-outlined text-[14px]">favorite</span> Salvar Normal
+                          <span aria-hidden="true" className="material-symbols-outlined text-[14px]">favorite</span> Salvar Normal
                         </button>
                         <button onClick={() => handleSaveAIResponse(msg.text, 'note')} className="w-full text-left px-3 py-2 text-xs text-[#1c1a0d] dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-white/5 flex items-center gap-2">
-                          <span className="material-symbols-outlined text-[14px]">edit_note</span> Salvar como Anotação
+                          <span aria-hidden="true" className="material-symbols-outlined text-[14px]">edit_note</span> Salvar como Anotação
                         </button>
                       </div>
                     )}
@@ -215,12 +218,12 @@ const ChatView: React.FC<ChatViewProps> = ({ onNavigate }) => {
                       ul: ({ node, ...props }) => <ul {...props} className="list-disc list-outside ml-4 mb-2 space-y-1" />,
                       ol: ({ node, ...props }) => <ol {...props} className="list-decimal list-outside ml-4 mb-2 space-y-1" />,
                       li: ({ node, ...props }) => <li {...props} className="pl-1" />,
-                      strong: ({ node, ...props }) => <strong {...props} className="font-bold text-primary" />,
+                      strong: ({ node, ...props }) => <strong {...props} className="font-bold text-gold dark:text-primary" />,
                       em: ({ node, ...props }) => <em {...props} className="italic opacity-90" />,
                       h1: ({ node, ...props }) => <h3 {...props} className="font-bold text-lg mb-2 mt-4 first:mt-0" />,
                       h2: ({ node, ...props }) => <h4 {...props} className="font-bold text-base mb-2 mt-3" />,
                       h3: ({ node, ...props }) => <h5 {...props} className="font-bold text-sm mb-1 mt-2" />,
-                      blockquote: ({ node, ...props }) => <blockquote {...props} className="border-l-4 border-primary/30 pl-3 italic text-gray-500 mb-2" />,
+                      blockquote: ({ node, ...props }) => <blockquote {...props} className="border-l-4 border-primary/30 pl-3 italic text-gray-600 dark:text-gray-400 mb-2" />,
                       code: ({ node, ...props }) => <code {...props} className="bg-gray-100 dark:bg-white/10 px-1 py-0.5 rounded text-xs font-mono" />,
                     }}
                   >
@@ -247,10 +250,10 @@ const ChatView: React.FC<ChatViewProps> = ({ onNavigate }) => {
             {msg.role === 'user' && (
               <div className="flex flex-col items-center gap-1 self-end mb-2">
                 {userAvatar ? (
-                  <img src={userAvatar} alt="User" className="aspect-square rounded-full w-8 shrink-0 shadow-sm border border-gray-200 dark:border-gray-700 object-cover" />
+                  <img src={userAvatar} alt="" className="aspect-square rounded-full w-8 shrink-0 shadow-sm border border-gray-200 dark:border-gray-700 object-cover" />
                 ) : (
                   <div className="flex items-center justify-center bg-primary/20 aspect-square rounded-full w-8 shrink-0 shadow-sm border border-primary/30">
-                    <span className="material-symbols-outlined text-primary text-[18px]">person</span>
+                    <span aria-hidden="true" className="material-symbols-outlined text-gold dark:text-primary text-[18px]">person</span>
                   </div>
                 )}
               </div>
@@ -261,7 +264,7 @@ const ChatView: React.FC<ChatViewProps> = ({ onNavigate }) => {
       </main>
 
       {/* Bottom Actions & Input */}
-      <div className="absolute bottom-0 left-0 w-full bg-background-light dark:bg-background-dark border-t border-gray-100 dark:border-gray-800 pb-[80px]">
+      <div className="shrink-0 w-full bg-background-light dark:bg-background-dark border-t border-gray-100 dark:border-gray-800">
         {isSignedIn === false && (
           <div role="status" className="flex items-center justify-between gap-3 px-4 pt-3 text-sm text-[#1c1a0d] dark:text-gray-200">
             <span>Entre na sua conta para conversar.</span>
@@ -275,7 +278,7 @@ const ChatView: React.FC<ChatViewProps> = ({ onNavigate }) => {
           </div>
         )}
         {/* Suggestion Chips */}
-        <div className="flex gap-2 p-3 overflow-x-auto no-scrollbar whitespace-nowrap">
+        <div className="flex short:hidden gap-2 p-3 overflow-x-auto no-scrollbar whitespace-nowrap">
           {suggestions.map((suggestion, idx) => (
             <button
               key={idx}
@@ -283,7 +286,7 @@ const ChatView: React.FC<ChatViewProps> = ({ onNavigate }) => {
               disabled={!canSend}
               className="flex h-9 items-center justify-center gap-x-2 rounded-full bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 px-4 shadow-sm transition-all hover:bg-gray-50 dark:hover:bg-gray-700 active:scale-95 disabled:opacity-50"
             >
-              <span className="material-symbols-outlined text-primary text-lg">{suggestion.icon}</span>
+              <span aria-hidden="true" className="material-symbols-outlined text-gold dark:text-primary text-lg">{suggestion.icon}</span>
               <span className="text-[#1c1a0d] dark:text-gray-200 text-sm font-medium">{suggestion.text}</span>
             </button>
           ))}
@@ -298,15 +301,18 @@ const ChatView: React.FC<ChatViewProps> = ({ onNavigate }) => {
               maxLength={MAX_QUESTION_CHARS}
               onKeyDown={(e) => e.key === 'Enter' && handleSend()}
               className="w-full h-12 rounded-full border-2 border-primary bg-white dark:bg-gray-800 px-5 pr-12 text-base focus:outline-none focus:ring-0 focus:border-primary transition-all shadow-sm dark:text-white dark:placeholder-gray-400"
+              aria-label="Pergunte sobre as Escrituras"
               placeholder="Pergunte sobre as Escrituras..."
               type="text"
             />
             <button
+              type="button"
+              aria-label="Enviar pergunta"
               onClick={() => handleSend()}
               disabled={!canSend || !input.trim()}
-              className="absolute right-1 top-1 size-10 flex items-center justify-center bg-primary rounded-full text-white shadow-md active:scale-90 transition-transform disabled:opacity-50 disabled:cursor-not-allowed"
+              className="absolute right-1 top-1 size-10 flex items-center justify-center bg-primary rounded-full text-[#1c1a0d] shadow-md active:scale-90 transition-transform disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              <span className="material-symbols-outlined">send</span>
+              <span aria-hidden="true" className="material-symbols-outlined">send</span>
             </button>
           </div>
         </div>
