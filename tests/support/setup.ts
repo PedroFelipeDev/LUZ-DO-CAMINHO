@@ -25,11 +25,13 @@ class ObserverStub {
   }
 }
 Object.assign(globalThis, { IntersectionObserver: ObserverStub });
-window.matchMedia ??= ((query: string) => ({ matches: false, media: query })) as unknown as typeof window.matchMedia;
-Element.prototype.scrollIntoView ??= () => {};
+if (typeof window !== 'undefined') {
+  window.matchMedia ??= ((query: string) => ({ matches: false, media: query })) as unknown as typeof window.matchMedia;
+  Element.prototype.scrollIntoView ??= () => {};
+}
 
 beforeEach(() => {
-  window.alert = vi.fn();
+  if (typeof window !== 'undefined') window.alert = vi.fn();
 });
 
 afterEach(() => {

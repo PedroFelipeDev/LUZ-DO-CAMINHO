@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Message, Tab } from '../types';
 import { streamReply, ChatError, ChatErrorCode, MAX_QUESTION_CHARS } from '../services/chatService';
-import { saveChatExchange, getChatHistory, saveNote, toggleFavorite, NotSignedInError } from '../services/api';
+import { saveChatExchange, getLatestConversation, saveReply, NotSignedInError } from '../services/api';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { supabase } from '../services/supabase';
@@ -34,6 +34,7 @@ const ChatView: React.FC<ChatViewProps> = ({ onNavigate }) => {
   const [userAvatar, setUserAvatar] = useState<string | null>(null);
   const [openSaveMenuId, setOpenSaveMenuId] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const conversationIdRef = useRef<string | null>(crypto.randomUUID());
 
   // Initialize chat session and load history
   useEffect(() => {
@@ -44,18 +45,14 @@ const ChatView: React.FC<ChatViewProps> = ({ onNavigate }) => {
         setUserAvatar(session.user.user_metadata?.avatar_url || session.user.user_metadata?.picture || null);
       }
 
-      const history = await getChatHistory().catch(error => {
+      const conversation = await getLatestConversation().catch(error => {
         console.error('Failed to load chat history', error);
         setHistoryFailed(true);
-        return [];
+        return null;
       });
-      if (history.length > 0) {
-        const formattedMessages: Message[] = history.map(msg => ({
-          id: msg.id?.toString() || Date.now().toString() + Math.random(),
-          role: msg.role,
-          text: msg.text
-        }));
-        setMessages(formattedMessages);
+      if (conversation) {
+        conversationIdRef.current = conversation.id;
+        setMessages(conversation.messages.map(msg => ({ id: String(msg.id), role: msg.role, text: msg.text })));
       }
       setIsHistoryLoaded(true);
     };
@@ -84,7 +81,7 @@ const ChatView: React.FC<ChatViewProps> = ({ onNavigate }) => {
       );
       const text = await streamReply([...context, userMessage], partial => updateReply({ text: partial }));
       updateReply({ isStreaming: false });
-      await saveChatExchange(question, text).catch(error => {
+      await saveChatExchange(conversationIdRef.current, question, text).catch(error => {
         console.error('Failed to save chat exchange', error);
         setSaveFailed(true);
       });
@@ -117,19 +114,15 @@ const ChatView: React.FC<ChatViewProps> = ({ onNavigate }) => {
   const handleNewConversation = () => {
     if (isLoading) return;
     if (window.confirm("Deseja iniciar uma nova conversa? (O histórico continuará salvo na sua conta)")) {
+      conversationIdRef.current = crypto.randomUUID();
       setMessages([WELCOME]);
     }
   };
 
   const handleSaveAIResponse = async (text: string, type: 'note' | 'favorite') => {
     try {
-      if (type === 'note') {
-        await saveNote('Chat', 0, text);
-        alert('Resposta salva como anotação!');
-      } else {
-        await toggleFavorite('Chat AI', text);
-        alert('Resposta salva nos favoritos!');
-      }
+      await saveReply(type, text);
+      alert(type === 'note' ? 'Resposta salva como anotação!' : 'Resposta salva nos favoritos!');
     } catch (err) {
       console.error(err);
       alert(err instanceof NotSignedInError

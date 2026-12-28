@@ -1,9 +1,11 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
-import { toggleFavorite, saveNote, getNote, logReading, checkFavorite } from '../services/api';
+import { toggleFavorite, saveNote, getNote, logReading, getFavoriteRefs } from '../services/api';
+import { getHighlights, getVerseNotes, saveVerseNote, setHighlighted, Highlights, VerseNotes } from '../services/verseMarks';
 import { supabase } from '../services/supabase';
 import { getBible, isNewTestament, BibleBook } from '../services/bibleService';
 import { formatReference, parseNavKey } from '../services/references';
 import LoadError from './LoadError';
+import LocalMarksBanner from './LocalMarksBanner';
 
 interface RenderedChapter {
   bookAbbrev: string;
@@ -20,6 +22,8 @@ const createChapterObject = (book: BibleBook, chapterIdx: number): RenderedChapt
   verses: book.chapters[chapterIdx],
   key: `${book.abbrev}-${chapterIdx}`
 });
+
+const chapterRef = (chapter: RenderedChapter): string => `${chapter.bookName} ${chapter.chapterIndex + 1}`;
 
 type ModalStep = 'BOOKS' | 'CHAPTERS' | 'VERSES';
 
@@ -161,57 +165,13 @@ const ChapterSection: React.FC<{
   selectedVerses: { [key: string]: SelectedVerseInfo };
   onToggleSelection: (key: string, info: SelectedVerseInfo) => void;
   isSelectionMode: boolean;
-  highlights: { [key: string]: boolean };
-  verseNotes: { [key: string]: { ref: string; text: string } };
+  highlights: Highlights;
+  verseNotes: VerseNotes;
   flashVerseId: string | null;
-}> = ({ chapter, flashVerseId, onAnnotate, fontSize, selectedVerses, onToggleSelection, isSelectionMode, highlights, verseNotes }) => {
-  const [isFavorite, setIsFavorite] = useState(false);
+  isFavorite: boolean;
+  onToggleFavorite: (chapter: RenderedChapter) => Promise<void>;
+}> = ({ chapter, isFavorite, onToggleFavorite, flashVerseId, onAnnotate, fontSize, selectedVerses, onToggleSelection, isSelectionMode, highlights, verseNotes }) => {
   const [isLoading, setIsLoading] = useState(false);
-
-  // Check initial favorite status
-  useEffect(() => {
-    const checkStatus = async () => {
-      try {
-        const ref = `${chapter.bookName} ${chapter.chapterIndex + 1}`;
-        const isFav = await checkFavorite(ref);
-        setIsFavorite(isFav);
-      } catch (error) {
-        console.error("Failed to check favorite status", error);
-      }
-    };
-    checkStatus();
-
-    // Listen for global updates (e.g. from header)
-    const handleUpdate = (e: any) => {
-      const ref = `${chapter.bookName} ${chapter.chapterIndex + 1}`;
-      if (e.detail.ref === ref) {
-        setIsFavorite(e.detail.isFavorite);
-      }
-    };
-    window.addEventListener('favorite-updated', handleUpdate);
-    return () => window.removeEventListener('favorite-updated', handleUpdate);
-  }, [chapter.bookName, chapter.chapterIndex]);
-
-  const handleFavorite = async () => {
-    setIsLoading(true);
-    try {
-      const ref = `${chapter.bookName} ${chapter.chapterIndex + 1}`;
-      const preview = chapter.verses[0].substring(0, 50) + "...";
-      const newState = (await toggleFavorite(ref, preview)) === 'added';
-      setIsFavorite(newState);
-
-      // Dispatch event to update other components (header)
-      window.dispatchEvent(new CustomEvent('favorite-updated', {
-        detail: { ref, isFavorite: newState }
-      }));
-
-    } catch (error) {
-      console.error("Failed to toggle favorite", error);
-      alert("Não foi possível atualizar o favorito. Tente novamente.");
-    } finally {
-      setIsLoading(false);
-    }
-  };
 
   const handleShare = async () => {
     const title = `${chapter.bookName} ${chapter.chapterIndex + 1}`;
@@ -240,9 +200,9 @@ const ChapterSection: React.FC<{
   };
 
   const handleFavoriteAction = async () => {
-    if (!await checkAuth()) return;
-
-    await handleFavorite();
+    setIsLoading(true);
+    await onToggleFavorite(chapter);
+    setIsLoading(false);
   };
 
   const handleAnnotateAction = async () => {
@@ -342,27 +302,32 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
   const [isSelectionMode, setIsSelectionMode] = useState(false);
   const [swapConfirmOpen, setSwapConfirmOpen] = useState(false);
   const [pendingSwapData, setPendingSwapData] = useState<{ key: string, info: SelectedVerseInfo } | null>(null);
-  const [highlights, setHighlights] = useState<{ [key: string]: boolean }>({});
+  const [highlights, setHighlights] = useState<Highlights>({});
+  const [marksLoaded, setMarksLoaded] = useState(false);
   const [verseNoteModalOpen, setVerseNoteModalOpen] = useState(false);
   const [activeVerseNoteKey, setActiveVerseNoteKey] = useState<string | null>(null);
   const [activeVerseNoteRef, setActiveVerseNoteRef] = useState<string>("");
   const [currentVerseNoteText, setCurrentVerseNoteText] = useState("");
-  const [verseNotes, setVerseNotes] = useState<{ [key: string]: { ref: string; text: string } }>({});
+  const [verseNotes, setVerseNotes] = useState<VerseNotes>({});
 
   const isAllHighlighted = Object.keys(selectedVerses).length > 0 &&
     Object.keys(selectedVerses).every(key => highlights[key]);
 
-  // Load verse notes from localStorage on mount
-  useEffect(() => {
-    const saved = localStorage.getItem('user_verse_notes');
-    if (saved) {
-      try {
-        setVerseNotes(JSON.parse(saved));
-      } catch (e) {
-        console.error(e);
-      }
+  const [favoriteRefs, setFavoriteRefs] = useState<Set<string>>(new Set());
+
+  // Personal marks load once per visit; if that fails the text stays readable
+  const loadMarks = useCallback(async () => {
+    try {
+      const [notes, marks, refs] = await Promise.all([getVerseNotes(), getHighlights(), getFavoriteRefs()]);
+      setVerseNotes(notes);
+      setHighlights(marks);
+      setFavoriteRefs(refs);
+      setMarksLoaded(true);
+    } catch (error) {
+      console.error("Failed to load notes and highlights", error);
     }
   }, []);
+  useEffect(() => { loadMarks(); }, [loadMarks]);
 
   const [isDarkMode, setIsDarkMode] = useState(() => {
     if (typeof document !== 'undefined') {
@@ -384,18 +349,6 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
       document.documentElement.classList.remove('dark');
       document.documentElement.classList.add('light');
       setIsDarkMode(false);
-    }
-  }, []);
-
-  // Load highlights from localStorage on mount
-  useEffect(() => {
-    const saved = localStorage.getItem('user_highlights');
-    if (saved) {
-      try {
-        setHighlights(JSON.parse(saved));
-      } catch (e) {
-        console.error(e);
-      }
     }
   }, []);
 
@@ -423,7 +376,6 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
   const [activeNoteChapter, setActiveNoteChapter] = useState<RenderedChapter | null>(null);
 
   const [fontSize, setFontSize] = useState<'normal' | 'large' | 'xlarge'>('normal');
-  const [headerIsFavorite, setHeaderIsFavorite] = useState(false);
   // Track the key of the chapter currently driving the title/focus
   const [activeChapterKey, setActiveChapterKey] = useState<string | null>(null);
 
@@ -445,37 +397,8 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
   // Read once per mount: the effect may run twice in development
   const pendingNavRef = useRef(parseNavKey(localStorage.getItem('pending_nav_chapter')));
 
-  // Sync header favorite button with active chapter logic
-  useEffect(() => {
-    const syncHeaderFavorite = async () => {
-      if (!activeChapterKey) return;
-      const chapter = renderedChapters.find(c => c.key === activeChapterKey);
-      if (!chapter) return;
-
-      try {
-        const ref = `${chapter.bookName} ${chapter.chapterIndex + 1}`;
-        const isFav = await checkFavorite(ref);
-        setHeaderIsFavorite(isFav);
-      } catch (e) { console.error(e); }
-    };
-    syncHeaderFavorite();
-  }, [activeChapterKey, renderedChapters]);
-
-  // Listen for favorite updates from children
-  useEffect(() => {
-    const handleFavUpdate = (e: any) => {
-      // If the updated favorite matches our active chapter, update header
-      if (activeChapterKey) {
-        const chapter = renderedChapters.find(c => c.key === activeChapterKey);
-        if (chapter && e.detail.ref === `${chapter.bookName} ${chapter.chapterIndex + 1}`) {
-          setHeaderIsFavorite(e.detail.isFavorite);
-        }
-      }
-    };
-    window.addEventListener('favorite-updated', handleFavUpdate);
-    return () => window.removeEventListener('favorite-updated', handleFavUpdate);
-  }, [activeChapterKey, renderedChapters]);
-
+  const activeChapter = renderedChapters.find(c => c.key === activeChapterKey);
+  const headerIsFavorite = Boolean(activeChapter && favoriteRefs.has(chapterRef(activeChapter)));
 
   // --- Selection Actions ---
   const handleToggleSelection = (key: string, info: SelectedVerseInfo) => {
@@ -560,6 +483,13 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
       return;
     }
 
+    if (!marksLoaded) {
+      // Without the stored notes the editor could replace one the reader cannot see
+      alert("Suas anotações ainda não foram carregadas. Tente novamente em instantes.");
+      loadMarks();
+      return;
+    }
+
     const ref = formatSelectedRef();
     // The note belongs to the lowest verse number selected
     const primaryKey = Object.values(selectedVerses).sort((a, b) => a.verseNum - b.verseNum)[0].id;
@@ -574,50 +504,42 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
     setIsSelectionMode(false);
   };
 
-  const handleSaveVerseNote = () => {
-    if (activeVerseNoteKey) {
-      setVerseNotes(prev => {
-        const next = { ...prev };
-        if (currentVerseNoteText.trim() === "") {
-          delete next[activeVerseNoteKey];
-        } else {
-          next[activeVerseNoteKey] = { ref: activeVerseNoteRef, text: currentVerseNoteText };
-        }
-        localStorage.setItem('user_verse_notes', JSON.stringify(next));
-        
-        // Dispatch custom event to sync with JournalView
-        window.dispatchEvent(new CustomEvent('verse-notes-updated'));
-        return next;
-      });
+  const handleSaveVerseNote = async () => {
+    if (!activeVerseNoteKey) return;
+    try {
+      await saveVerseNote(activeVerseNoteKey, activeVerseNoteRef, currentVerseNoteText);
+      setVerseNotes(({ [activeVerseNoteKey]: _previous, ...rest }) =>
+        currentVerseNoteText.trim()
+          ? { ...rest, [activeVerseNoteKey]: { ref: activeVerseNoteRef, text: currentVerseNoteText } }
+          : rest
+      );
       setVerseNoteModalOpen(false);
+    } catch (error) {
+      // The editor stays open so the text is not lost
+      console.error("Failed to save verse note", error);
+      alert("Erro ao salvar anotação. Seu texto continua aberto; tente novamente.");
     }
   };
 
-  const handleHighlightSelected = () => {
-    if (Object.keys(selectedVerses).length === 0) return;
-    
-    setHighlights(prev => {
-      const next = { ...prev };
-      const keys = Object.keys(selectedVerses);
-      
-      // If all selected verses are already highlighted, remove highlight. Otherwise, highlight them!
-      const allHighlighted = keys.every(k => next[k]);
-      
-      keys.forEach(k => {
-        if (allHighlighted) {
-          delete next[k];
-        } else {
-          next[k] = true;
-        }
+  const handleHighlightSelected = async () => {
+    const keys = Object.keys(selectedVerses);
+    if (keys.length === 0) return;
+
+    // When everything selected is already highlighted, the action clears it
+    const highlighted = !keys.every(k => highlights[k]);
+    try {
+      await setHighlighted(keys, highlighted);
+      setHighlights(prev => {
+        const next = { ...prev };
+        keys.forEach(k => { if (highlighted) next[k] = true; else delete next[k]; });
+        return next;
       });
-      
-      localStorage.setItem('user_highlights', JSON.stringify(next));
-      return next;
-    });
-    
-    // Clear selection and close selection mode
-    setSelectedVerses({});
-    setIsSelectionMode(false);
+      setSelectedVerses({});
+      setIsSelectionMode(false);
+    } catch (error) {
+      console.error("Failed to update highlights", error);
+      alert("Não foi possível atualizar os destaques. Tente novamente.");
+    }
   };
 
   const handleCopySelected = async () => {
@@ -664,26 +586,21 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
     });
   };
 
-  const handleHeaderBookmark = async () => {
-    if (!activeChapterKey) return;
-    const chapter = renderedChapters.find(c => c.key === activeChapterKey);
-    if (!chapter || !await checkAuth()) return;
-
+  const handleToggleFavorite = async (chapter: RenderedChapter) => {
+    if (!await checkAuth()) return;
+    const ref = chapterRef(chapter);
     try {
-      const ref = `${chapter.bookName} ${chapter.chapterIndex + 1}`;
-      const preview = chapter.verses[0].substring(0, 50) + "...";
-      const newState = (await toggleFavorite(ref, preview)) === 'added';
-      setHeaderIsFavorite(newState);
-      // Dispatch event to update child components
-      window.dispatchEvent(new CustomEvent('favorite-updated', {
-        detail: { ref, isFavorite: newState }
-      }));
+      const added = (await toggleFavorite(ref, chapter.verses[0].substring(0, 50) + "...")) === 'added';
+      setFavoriteRefs(prev => {
+        const next = new Set(prev);
+        if (added) next.add(ref); else next.delete(ref);
+        return next;
+      });
     } catch (error) {
-      console.error("Header bookmark failed", error);
+      console.error("Failed to toggle favorite", error);
       alert("Não foi possível atualizar o favorito. Tente novamente.");
     }
   };
-
 
   // --- Programmatic navigation ---
   /** Replaces the page with one chapter; the layout effect below then positions the verse. */
@@ -1171,7 +1088,7 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
                   <span className="material-symbols-outlined">text_fields</span>
                   <span className="text-[10px] ml-1 font-bold">{fontSize === 'normal' ? 'A' : fontSize === 'large' ? 'A+' : 'A++'}</span>
                 </button>
-                <button onClick={handleHeaderBookmark} className="text-primary hover:bg-primary/10 p-2 rounded-full transition-colors">
+                <button onClick={() => activeChapter && handleToggleFavorite(activeChapter)} className="text-primary hover:bg-primary/10 p-2 rounded-full transition-colors">
                   <span className={`material-symbols-outlined ${headerIsFavorite ? 'filled-icon' : ''}`}>
                     {headerIsFavorite ? 'bookmark' : 'bookmark_border'}
                   </span>
@@ -1322,6 +1239,7 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
         <div ref={topSentinelRef} className="h-4 w-full" />
 
         <div className="max-w-2xl mx-auto px-6 py-6 space-y-12">
+          <LocalMarksBanner onClaimed={loadMarks} />
           {loadFailed && (
             <LoadError message="Não foi possível carregar a Bíblia. Verifique sua conexão." onRetry={loadBible} />
           )}
@@ -1337,6 +1255,8 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
               highlights={highlights}
               verseNotes={verseNotes}
               flashVerseId={flashVerseId}
+              isFavorite={favoriteRefs.has(chapterRef(chapter))}
+              onToggleFavorite={handleToggleFavorite}
             />
           ))}
         </div>

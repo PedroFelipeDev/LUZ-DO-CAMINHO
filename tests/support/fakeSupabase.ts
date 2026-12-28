@@ -52,8 +52,12 @@ export class FakeSupabase {
 
     const table = url.pathname.split('/').pop()!;
     const all = (this.tables[table] ??= []);
-    const filters = [...url.searchParams].filter(([, v]) => v.startsWith('eq.'));
-    const hits = all.filter((row) => filters.every(([k, v]) => String(row[k]) === v.slice(3)));
+    const filters = [...url.searchParams].filter(([, v]) => /^(eq|in)\./.test(v));
+    const matches = (value: unknown, filter: string) =>
+      filter.startsWith('eq.')
+        ? String(value) === filter.slice(3)
+        : (filter.slice(4, -1).match(/"[^"]*"|[^,]+/g) ?? []).map((v) => v.replace(/"/g, '')).includes(String(value));
+    const hits = all.filter((row) => filters.every(([k, v]) => matches(row[k], v)));
 
     if (method === 'GET' || method === 'HEAD') {
       const order = (url.searchParams.get('order') ?? '').split(',').filter(Boolean).map((o) => o.split('.'));
@@ -64,7 +68,8 @@ export class FakeSupabase {
         return 0;
       });
       const limit = Number(url.searchParams.get('limit') ?? Infinity);
-      const page = sorted.slice(0, limit);
+      const offset = Number(url.searchParams.get('offset') ?? 0);
+      const page = sorted.slice(offset, offset + limit);
       return json(200, page, { 'content-range': `0-${page.length}/${hits.length}` });
     }
     if (method === 'DELETE') {

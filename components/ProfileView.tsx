@@ -1,35 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { supabase } from '../services/supabase';
 import { getProfileStats, ProfileStats } from '../services/api';
+import { isEmbeddedAvatar, migrateEmbeddedAvatar, uploadAvatar } from '../services/avatar';
 import AuthView from './AuthView';
-
-/** Crops the centre square of the picture and returns a small JPEG data URL. */
-const resizeAvatar = (file: File): Promise<string> =>
-    new Promise((resolve, reject) => {
-        const url = URL.createObjectURL(file);
-        const img = new Image();
-        img.onload = () => {
-            URL.revokeObjectURL(url);
-            const canvas = document.createElement('canvas');
-            canvas.width = canvas.height = 150;
-            const ctx = canvas.getContext('2d');
-            if (!ctx) return reject(new Error('Canvas unavailable'));
-            const side = Math.min(img.width, img.height);
-            ctx.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 150, 150);
-            resolve(canvas.toDataURL('image/jpeg', 0.85));
-        };
-        img.onerror = () => {
-            URL.revokeObjectURL(url);
-            reject(new Error('Unreadable image'));
-        };
-        img.src = url;
-    });
 
 const ProfileView: React.FC = () => {
     const [user, setUser] = useState<any>(null);
     const [loading, setLoading] = useState(true);
     const [statsFailed, setStatsFailed] = useState(false);
-    const [stats, setStats] = useState<ProfileStats>({ favoritesCount: 0, notesCount: 0, streakDays: 0 });
+    const [stats, setStats] = useState<ProfileStats>({ favoritesCount: 0, streakDays: 0 });
 
     const [settingsOpen, setSettingsOpen] = useState(false);
     const [emailInput, setEmailInput] = useState("");
@@ -85,6 +64,14 @@ const ProfileView: React.FC = () => {
         return () => subscription.unsubscribe();
     }, []);
 
+    // Photos embedded by older versions make every request larger; move them to storage once
+    const embeddedAvatar = isEmbeddedAvatar(user?.user_metadata?.avatar_url) ? user.user_metadata.avatar_url : null;
+    useEffect(() => {
+        if (embeddedAvatar) {
+            migrateEmbeddedAvatar(embeddedAvatar).catch(err => console.error("Failed to move profile photo", err));
+        }
+    }, [embeddedAvatar]);
+
     // Load Stats when user is available
     useEffect(() => {
         if (user) {
@@ -124,19 +111,12 @@ const ProfileView: React.FC = () => {
 
         setUpdatingAvatar(true);
         try {
-            const avatar = await resizeAvatar(file);
-            const { error } = await supabase.auth.updateUser({ data: { avatar_url: avatar } });
-            if (error) throw error;
-
-            setAvatarInput(avatar);
-            setUser((prev: any) => ({
-                ...prev,
-                user_metadata: { ...prev.user_metadata, avatar_url: avatar }
-            }));
+            // updateUser notifies onAuthStateChange, which refreshes the displayed user
+            setAvatarInput(await uploadAvatar(file));
             alert("Foto de perfil atualizada com sucesso!");
         } catch (error) {
             console.error(error);
-            alert("Não foi possível usar esta imagem. Escolha um arquivo PNG, JPG ou WEBP.");
+            alert("Não foi possível atualizar a foto. Confira se é um arquivo PNG, JPG ou WEBP e tente novamente.");
         } finally {
             setUpdatingAvatar(false);
             e.target.value = "";

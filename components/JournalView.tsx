@@ -1,9 +1,17 @@
 import React, { useEffect, useState } from 'react';
 import { Tab } from '../types';
-import { getAllNotes, Note, getAllFavorites, Favorite } from '../services/api';
-import { getBible, BibleBook } from '../services/bibleService';
+import {
+  getAllNotes, Note, getAllFavorites, Favorite, getSavedReplies, deleteSavedReply, SavedReply, canonicalRef
+} from '../services/api';
+import { getBible, BibleBook, BOOK_NAMES } from '../services/bibleService';
+import { getVerseNotes } from '../services/verseMarks';
+import LocalMarksBanner from './LocalMarksBanner';
 import { referenceToNavKey } from '../services/references';
 import LoadError from './LoadError';
+
+/** Before saved replies had their own table they were stored under these names. */
+const isLegacyReplyNote = (note: Note) => note.book_abbrev === 'Chat';
+const isLegacyReplyFavorite = (fav: Favorite) => fav.verse_ref === 'Chat AI';
 
 interface JournalViewProps {
   onNavigate?: (tab: Tab) => void;
@@ -17,6 +25,7 @@ const JournalView: React.FC<JournalViewProps> = ({ onNavigate }) => {
   const [localNotes, setLocalNotes] = useState<Note[]>([]);
   const [localVerseNotes, setLocalVerseNotes] = useState<{ key: string; ref: string; text: string }[]>([]);
   const [localFavorites, setLocalFavorites] = useState<Favorite[]>([]);
+  const [replies, setReplies] = useState<SavedReply[]>([]);
   const [bible, setBible] = useState<BibleBook[]>([]);
 
   // Load Bible books structure once for resolving deep links
@@ -34,26 +43,11 @@ const JournalView: React.FC<JournalViewProps> = ({ onNavigate }) => {
     const loadNotes = async () => {
       setLoading(true);
       try {
-        const notes = await getAllNotes();
-        if (isMounted) setLocalNotes(notes);
-
-        // Load verse-level independent notes from localStorage
-        const savedVerseNotes = localStorage.getItem('user_verse_notes');
-        if (savedVerseNotes) {
-          try {
-            const parsed = JSON.parse(savedVerseNotes);
-            const formatted = Object.entries(parsed).map(([key, value]: [string, any]) => ({
-              key,
-              ref: value.ref,
-              text: value.text
-            }));
-            if (isMounted) setLocalVerseNotes(formatted);
-          } catch (e) {
-            console.error(e);
-            if (isMounted) setLocalVerseNotes([]);
-          }
-        } else {
-          if (isMounted) setLocalVerseNotes([]);
+        const [notes, verseNotes, replies] = await Promise.all([getAllNotes(), getVerseNotes(), getSavedReplies('note')]);
+        if (isMounted) {
+          setLocalNotes(notes);
+          setLocalVerseNotes(Object.entries(verseNotes).map(([key, note]) => ({ key, ...note })));
+          setReplies(replies);
         }
       } catch (error) {
         console.error("Failed to load notes", error);
@@ -68,8 +62,11 @@ const JournalView: React.FC<JournalViewProps> = ({ onNavigate }) => {
     const loadFavorites = async () => {
       setLoading(true);
       try {
-        const favorites = await getAllFavorites();
-        if (isMounted) setLocalFavorites(favorites);
+        const [favorites, replies] = await Promise.all([getAllFavorites(), getSavedReplies('favorite')]);
+        if (isMounted) {
+          setLocalFavorites(favorites);
+          setReplies(replies);
+        }
       } catch (error) {
         console.error("Failed to load favorites", error);
         if (isMounted) setLoadFailed(true);
@@ -84,16 +81,8 @@ const JournalView: React.FC<JournalViewProps> = ({ onNavigate }) => {
       loadFavorites();
     }
 
-    const handleSync = () => {
-      if (activeTab === 'NOTES') {
-        loadNotes();
-      }
-    };
-    window.addEventListener('verse-notes-updated', handleSync);
-
     return () => {
       isMounted = false;
-      window.removeEventListener('verse-notes-updated', handleSync);
     };
   }, [activeTab, reloadCount]);
 
@@ -122,6 +111,40 @@ const JournalView: React.FC<JournalViewProps> = ({ onNavigate }) => {
       alert("Não foi possível localizar esta passagem na Bíblia.");
     }
   };
+
+  const handleDeleteReply = async (reply: SavedReply) => {
+    if (!window.confirm('Remover esta resposta salva? Não é possível desfazer.')) return;
+    try {
+      await deleteSavedReply(reply.id);
+      setReplies(prev => prev.filter(r => r.id !== reply.id));
+    } catch (error) {
+      console.error('Failed to delete saved reply', error);
+      alert('Não foi possível remover. Tente novamente.');
+    }
+  };
+
+  const chapterNotes = localNotes.filter(note => !isLegacyReplyNote(note));
+  const passages = localFavorites.filter(fav => !isLegacyReplyFavorite(fav));
+  const legacyReplies = activeTab === 'NOTES'
+    ? localNotes.filter(isLegacyReplyNote)
+    : localFavorites.filter(isLegacyReplyFavorite);
+
+  const renderReplies = () => (replies.length > 0 || legacyReplies.length > 0) && (
+    <section className="space-y-3 pt-2">
+      <h3 className="text-xs text-gray-500 dark:text-gray-400 uppercase tracking-widest pl-1 mb-1">Respostas da Bíblia AI</h3>
+      {[...replies.map(reply => ({ text: reply.text, reply })), ...legacyReplies.map(({ text }) => ({ text, reply: null }))]
+        .map(({ text, reply }, idx) => (
+          <article key={reply ? reply.id : `legacy-${idx}`} className="bg-white dark:bg-white/5 p-5 rounded-2xl border border-gray-100 dark:border-white/10 shadow-sm">
+            <p className="whitespace-pre-wrap text-gray-600 dark:text-gray-300 text-sm leading-relaxed">{text}</p>
+            {reply && (
+              <button type="button" onClick={() => handleDeleteReply(reply)} className="mt-2 min-h-11 text-sm font-bold underline text-gray-600 dark:text-gray-300">
+                Remover
+              </button>
+            )}
+          </article>
+        ))}
+    </section>
+  );
 
   return (
     <div className="flex flex-col h-full bg-background-light dark:bg-background-dark animate-in fade-in duration-300">
@@ -177,6 +200,7 @@ const JournalView: React.FC<JournalViewProps> = ({ onNavigate }) => {
       {/* Main Content */}
       <main className="flex-1 pt-20 pb-32 max-w-2xl mx-auto px-6 w-full overflow-y-auto custom-scrollbar">
         <div className="space-y-4 pt-4">
+          <LocalMarksBanner onClaimed={() => setReloadCount(n => n + 1)} />
           
           {loadFailed && !loading && (
             <LoadError
@@ -191,7 +215,7 @@ const JournalView: React.FC<JournalViewProps> = ({ onNavigate }) => {
               <div className="flex justify-center py-20">
                 <div className="animate-spin rounded-full h-8 w-8 border-t-2 border-b-2 border-primary"></div>
               </div>
-            ) : (localNotes.length === 0 && localVerseNotes.length === 0) ? (
+            ) : (localNotes.length === 0 && localVerseNotes.length === 0 && replies.length === 0) ? (
               <div className="text-center py-20 animate-in fade-in slide-in-from-bottom-4 duration-500">
                 <div className="bg-gray-100 dark:bg-white/5 rounded-full w-20 h-20 flex items-center justify-center mx-auto mb-5 border border-gray-200/50 dark:border-white/5">
                   <span className="material-symbols-outlined text-gray-400 text-4xl">edit_note</span>
@@ -242,11 +266,11 @@ const JournalView: React.FC<JournalViewProps> = ({ onNavigate }) => {
                 )}
 
                 {/* Chapter reflections */}
-                {localNotes.length > 0 && (
+                {chapterNotes.length > 0 && (
                   <div className="space-y-3 pt-2">
                     <p className="text-xs text-gray-400 uppercase tracking-widest pl-1 mb-1">Reflexões por Capítulo</p>
                     <div className="grid gap-4">
-                      {localNotes.map((note, idx) => (
+                      {chapterNotes.map((note, idx) => (
                         <div
                           key={note.id || idx}
                           onClick={() => handleNoteClick(note)}
@@ -257,7 +281,7 @@ const JournalView: React.FC<JournalViewProps> = ({ onNavigate }) => {
                             <div className="flex items-center gap-2">
                               <span className="material-symbols-outlined text-primary text-xl">menu_book</span>
                               <h4 className="font-serif font-bold text-[#1c1a0d] dark:text-white text-base leading-tight group-hover:text-primary transition-colors">
-                                {note.book_abbrev.toUpperCase()} - Capítulo {note.chapter_index + 1}
+                                {BOOK_NAMES[note.book_abbrev] ?? note.book_abbrev} {note.chapter_index + 1}
                               </h4>
                             </div>
                             <span className="material-symbols-outlined text-gray-400 group-hover:text-primary transition-colors text-lg">
@@ -272,6 +296,7 @@ const JournalView: React.FC<JournalViewProps> = ({ onNavigate }) => {
                     </div>
                   </div>
                 )}
+                {renderReplies()}
               </div>
             )
           )}
@@ -282,7 +307,7 @@ const JournalView: React.FC<JournalViewProps> = ({ onNavigate }) => {
               <div className="flex justify-center py-20">
                 <div className="animate-spin rounded-full h-8 w-8 border-t-2 border-b-2 border-primary"></div>
               </div>
-            ) : localFavorites.length === 0 ? (
+            ) : (localFavorites.length === 0 && replies.length === 0) ? (
               <div className="text-center py-20 animate-in fade-in slide-in-from-bottom-4 duration-500">
                 <div className="bg-gray-100 dark:bg-white/5 rounded-full w-20 h-20 flex items-center justify-center mx-auto mb-5 border border-gray-200/50 dark:border-white/5">
                   <span className="material-symbols-outlined text-gray-400 text-4xl">bookmarks</span>
@@ -300,9 +325,11 @@ const JournalView: React.FC<JournalViewProps> = ({ onNavigate }) => {
               </div>
             ) : (
               <div className="space-y-4">
-                <p className="text-xs text-gray-400 uppercase tracking-widest pl-1 mb-2">Seus Capítulos e Versículos Salvos</p>
+                {passages.length > 0 && (
+                  <p className="text-xs text-gray-400 uppercase tracking-widest pl-1 mb-2">Seus Capítulos e Versículos Salvos</p>
+                )}
                 <div className="grid gap-4">
-                  {localFavorites.map((fav, idx) => (
+                  {passages.map((fav, idx) => (
                     <div
                       key={fav.id || idx}
                       onClick={() => handleFavoriteClick(fav)}
@@ -313,7 +340,7 @@ const JournalView: React.FC<JournalViewProps> = ({ onNavigate }) => {
                         <div className="flex items-center gap-2">
                           <span className="material-symbols-outlined text-primary filled-icon text-xl">bookmark</span>
                           <h4 className="font-serif font-bold text-[#1c1a0d] dark:text-white text-lg leading-tight group-hover:text-primary transition-colors">
-                            {fav.verse_ref}
+                            {canonicalRef(fav.verse_ref)}
                           </h4>
                         </div>
                         <span className="material-symbols-outlined text-gray-400 group-hover:text-primary transition-colors text-lg">
@@ -326,6 +353,7 @@ const JournalView: React.FC<JournalViewProps> = ({ onNavigate }) => {
                     </div>
                   ))}
                 </div>
+                {renderReplies()}
               </div>
             )
           )}
