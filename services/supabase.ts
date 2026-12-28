@@ -19,6 +19,9 @@ export const authLink = {
     failed: linkParams.has('error_code') || linkParams.has('error'),
 };
 
+// Otherwise the failure would show again on every reload
+if (authLink.failed) window.history.replaceState(null, '', window.location.pathname);
+
 export const supabase = createClient(
     supabaseUrl || 'http://supabase.invalid',
     supabaseAnonKey || 'not-configured',
