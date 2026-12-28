@@ -16,7 +16,7 @@ const App: React.FC = () => {
       case Tab.READING:
         return <ReadingView onModalToggle={setHideBottomNav} />;
       case Tab.CHAT:
-        return <ChatView />;
+        return <ChatView onNavigate={setActiveTab} />;
       case Tab.JOURNAL:
         return <JournalView onNavigate={setActiveTab} />;
       case Tab.PROFILE:

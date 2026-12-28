@@ -1,24 +1,36 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Message } from '../types';
-import { sendMessageStream, initChatSession } from '../services/geminiService';
-import { GenerateContentResponse } from "@google/genai";
-import { saveChatMessage, getChatHistory, saveNote, toggleFavorite, NotSignedInError } from '../services/api';
+import { Message, Tab } from '../types';
+import { streamReply, ChatError, ChatErrorCode, MAX_QUESTION_CHARS } from '../services/chatService';
+import { saveChatExchange, getChatHistory, saveNote, toggleFavorite, NotSignedInError } from '../services/api';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { supabase } from '../services/supabase';
 
-const ChatView: React.FC = () => {
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      id: 'welcome',
-      role: 'model',
-      text: 'Olá! Como posso ajudar você a entender as Escrituras hoje?'
-    }
-  ]);
+const WELCOME: Message = {
+  id: 'welcome',
+  role: 'model',
+  text: 'Olá! Como posso ajudar você a entender as Escrituras hoje?'
+};
+
+const ERROR_TEXT: Record<ChatErrorCode, string> = {
+  sign_in_required: 'Entre na sua conta para conversar.',
+  daily_limit: 'Você atingiu o limite de perguntas de hoje. Volte amanhã.',
+  unavailable: 'Não foi possível conectar. Tente novamente.',
+  interrupted: 'A resposta foi interrompida. Tente novamente.'
+};
+
+interface ChatViewProps {
+  onNavigate: (tab: Tab) => void;
+}
+
+const ChatView: React.FC<ChatViewProps> = ({ onNavigate }) => {
+  const [messages, setMessages] = useState<Message[]>([WELCOME]);
+  const [isSignedIn, setIsSignedIn] = useState<boolean | null>(null);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [isHistoryLoaded, setIsHistoryLoaded] = useState(false);
   const [historyFailed, setHistoryFailed] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
   const [userAvatar, setUserAvatar] = useState<string | null>(null);
   const [openSaveMenuId, setOpenSaveMenuId] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -27,6 +39,7 @@ const ChatView: React.FC = () => {
   useEffect(() => {
     const loadData = async () => {
       const { data: { session } } = await supabase.auth.getSession();
+      setIsSignedIn(Boolean(session));
       if (session?.user) {
         setUserAvatar(session.user.user_metadata?.avatar_url || session.user.user_metadata?.picture || null);
       }
@@ -43,9 +56,6 @@ const ChatView: React.FC = () => {
           text: msg.text
         }));
         setMessages(formattedMessages);
-        initChatSession(history as any);
-      } else {
-        initChatSession();
       }
       setIsHistoryLoaded(true);
     };
@@ -57,76 +67,57 @@ const ChatView: React.FC = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, isLoading]);
 
-  const handleSend = async (textOverride?: string) => {
-    const textToSend = textOverride || input;
-    if (!textToSend.trim() || isLoading || !isHistoryLoaded) return;
+  /** Asks a question on top of the given conversation and streams the answer into it. */
+  const ask = async (question: string, previous: Message[]) => {
+    const base = Date.now().toString();
+    const userMessage: Message = { id: `${base}-q`, role: 'user', text: question };
+    const reply: Message = { id: `${base}-a`, role: 'model', text: '', isStreaming: true };
+    const updateReply = (patch: Partial<Message>) =>
+      setMessages(prev => prev.map(msg => msg.id === reply.id ? { ...msg, ...patch } : msg));
 
-    const userMessage: Message = {
-      id: Date.now().toString(),
-      role: 'user',
-      text: textToSend
-    };
-
-    setMessages(prev => [...prev, userMessage]);
-    setInput('');
+    setMessages([...previous, userMessage, reply]);
     setIsLoading(true);
-
-    // Persist User Message
-    saveChatMessage('user', textToSend);
-
     try {
-      const streamResult = await sendMessageStream(textToSend);
-
-      const botMessageId = (Date.now() + 1).toString();
-      let fullText = "";
-
-      // Add placeholder message
-      setMessages(prev => [...prev, {
-        id: botMessageId,
-        role: 'model',
-        text: '',
-        isStreaming: true
-      }]);
-
-      for await (const chunk of streamResult) {
-        const responseChunk = chunk as GenerateContentResponse;
-        const text = responseChunk.text || "";
-        fullText += text;
-
-        setMessages(prev => prev.map(msg =>
-          msg.id === botMessageId
-            ? { ...msg, text: fullText }
-            : msg
-        ));
-      }
-
-      // Persist AI Response
-      await saveChatMessage('model', fullText);
-
-      setMessages(prev => prev.map(msg =>
-        msg.id === botMessageId
-          ? { ...msg, isStreaming: false }
-          : msg
-      ));
-
+      // Context holds complete exchanges only: a failed reply drops its question too
+      const context = previous.filter((msg, i) =>
+        msg.id !== WELCOME.id && !msg.error && !previous[i + 1]?.error
+      );
+      const text = await streamReply([...context, userMessage], partial => updateReply({ text: partial }));
+      updateReply({ isStreaming: false });
+      await saveChatExchange(question, text).catch(error => {
+        console.error('Failed to save chat exchange', error);
+        setSaveFailed(true);
+      });
     } catch (error) {
       console.error(error);
-      setMessages(prev => [...prev, {
-        id: Date.now().toString(),
-        role: 'model',
-        text: "Desculpe, tive um problema ao conectar. Por favor, tente novamente."
-      }]);
+      const code = error instanceof ChatError ? error.code : 'unavailable';
+      if (code === 'sign_in_required') setIsSignedIn(false);
+      updateReply({ isStreaming: false, error: ERROR_TEXT[code] });
     } finally {
       setIsLoading(false);
     }
   };
 
+  const canSend = !isLoading && isHistoryLoaded && isSignedIn === true;
+
+  const handleSend = (textOverride?: string) => {
+    const question = (textOverride ?? input).trim();
+    if (!question || !canSend) return;
+    setInput('');
+    ask(question, messages);
+  };
+
+  const handleRetry = (failedId: string) => {
+    const index = messages.findIndex(msg => msg.id === failedId);
+    if (index < 1 || !canSend) return;
+    const question = messages[index - 1].text;
+    ask(question, messages.filter((_, i) => i !== index && i !== index - 1));
+  };
+
   const handleNewConversation = () => {
+    if (isLoading) return;
     if (window.confirm("Deseja iniciar uma nova conversa? (O histórico continuará salvo na sua conta)")) {
-      setMessages([
-        { id: 'welcome', role: 'model', text: 'Olá! Como posso ajudar você a entender as Escrituras hoje?' }
-      ]);
-      initChatSession([]);
+      setMessages([WELCOME]);
     }
   };
 
@@ -174,6 +165,11 @@ const ChatView: React.FC = () => {
             Não foi possível carregar as conversas anteriores. Elas continuam salvas.
           </p>
         )}
+        {saveFailed && (
+          <p role="status" className="text-center text-xs text-gray-600 dark:text-gray-300">
+            Uma resposta não pôde ser salva no seu histórico.
+          </p>
+        )}
         {messages.map((msg) => (
           <div key={msg.id} className={`flex items-end gap-3 ${msg.role === 'user' ? 'justify-end' : ''}`}>
             {msg.role === 'model' && (
@@ -190,7 +186,7 @@ const ChatView: React.FC = () => {
                 <p className="text-[#9c9049] text-[12px] font-medium leading-normal">
                   {msg.role === 'user' ? 'Você' : 'Bíblia AI'}
                 </p>
-                {msg.role === 'model' && !msg.isStreaming && msg.id !== 'welcome' && (
+                {msg.role === 'model' && !msg.isStreaming && !msg.error && msg.id !== WELCOME.id && (
                   <div className="relative">
                     <button 
                       onClick={() => setOpenSaveMenuId(openSaveMenuId === msg.id ? null : msg.id)}
@@ -239,6 +235,19 @@ const ChatView: React.FC = () => {
                   </ReactMarkdown>
                 </div>
                 {msg.isStreaming && <span className="inline-block w-2 h-4 ml-1 bg-primary animate-pulse"></span>}
+                {msg.error && (
+                  <div role="alert" className="text-sm">
+                    <p>{msg.error}</p>
+                    <button
+                      type="button"
+                      onClick={() => handleRetry(msg.id)}
+                      disabled={!canSend}
+                      className="mt-1 min-h-11 font-bold underline disabled:opacity-50"
+                    >
+                      Tentar novamente
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -260,13 +269,26 @@ const ChatView: React.FC = () => {
 
       {/* Bottom Actions & Input */}
       <div className="absolute bottom-0 left-0 w-full bg-background-light dark:bg-background-dark border-t border-gray-100 dark:border-gray-800 pb-[80px]">
+        {isSignedIn === false && (
+          <div role="status" className="flex items-center justify-between gap-3 px-4 pt-3 text-sm text-[#1c1a0d] dark:text-gray-200">
+            <span>Entre na sua conta para conversar.</span>
+            <button
+              type="button"
+              onClick={() => onNavigate(Tab.PROFILE)}
+              className="min-h-11 shrink-0 rounded-full bg-primary px-5 font-bold text-[#1c1a0d]"
+            >
+              Entrar
+            </button>
+          </div>
+        )}
         {/* Suggestion Chips */}
         <div className="flex gap-2 p-3 overflow-x-auto no-scrollbar whitespace-nowrap">
           {suggestions.map((suggestion, idx) => (
             <button
               key={idx}
               onClick={() => handleSend(suggestion.text)}
-              className="flex h-9 items-center justify-center gap-x-2 rounded-full bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 px-4 shadow-sm transition-all hover:bg-gray-50 dark:hover:bg-gray-700 active:scale-95"
+              disabled={!canSend}
+              className="flex h-9 items-center justify-center gap-x-2 rounded-full bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 px-4 shadow-sm transition-all hover:bg-gray-50 dark:hover:bg-gray-700 active:scale-95 disabled:opacity-50"
             >
               <span className="material-symbols-outlined text-primary text-lg">{suggestion.icon}</span>
               <span className="text-[#1c1a0d] dark:text-gray-200 text-sm font-medium">{suggestion.text}</span>
@@ -280,6 +302,7 @@ const ChatView: React.FC = () => {
             <input
               value={input}
               onChange={(e) => setInput(e.target.value)}
+              maxLength={MAX_QUESTION_CHARS}
               onKeyDown={(e) => e.key === 'Enter' && handleSend()}
               className="w-full h-12 rounded-full border-2 border-primary bg-white dark:bg-gray-800 px-5 pr-12 text-base focus:outline-none focus:ring-0 focus:border-primary transition-all shadow-sm dark:text-white dark:placeholder-gray-400"
               placeholder="Pergunte sobre as Escrituras..."
@@ -287,7 +310,7 @@ const ChatView: React.FC = () => {
             />
             <button
               onClick={() => handleSend()}
-              disabled={isLoading || !input.trim() || !isHistoryLoaded}
+              disabled={!canSend || !input.trim()}
               className="absolute right-1 top-1 size-10 flex items-center justify-center bg-primary rounded-full text-white shadow-md active:scale-90 transition-transform disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <span className="material-symbols-outlined">send</span>

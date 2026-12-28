@@ -154,23 +154,14 @@ export interface ChatMessage {
     created_at?: string;
 }
 
-export const saveChatMessage = async (role: 'user' | 'model', text: string): Promise<boolean> => {
-    const { data: { session } } = await supabase.auth.getSession();
-    if (!session?.user) return false;
-
-    const { error } = await supabase
-        .from('chat_messages')
-        .insert({
-            user_id: session.user.id,
-            role: role,
-            text: text
-        });
-
-    if (error) {
-        console.error("Error saving chat message:", error);
-        return false;
-    }
-    return true;
+/** Stores a question with its reply, so history never holds one without the other. */
+export const saveChatExchange = async (question: string, reply: string): Promise<void> => {
+    const userId = await requireUserId();
+    const { error } = await supabase.from('chat_messages').insert([
+        { user_id: userId, role: 'user', text: question },
+        { user_id: userId, role: 'model', text: reply },
+    ]);
+    if (error) throw error;
 };
 
 /** Most recent messages sent to the model and shown on load. */
