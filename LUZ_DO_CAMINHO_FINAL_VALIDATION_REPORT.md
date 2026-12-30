@@ -179,7 +179,7 @@ Not tested: physical phones, Safari, Firefox, screen readers, real recovery e-ma
 
 Date: 2026-12-30. Branch: `fix/security-audit`. Baseline: `main` at `dcdbff0`.
 
-**Verdict: APPROVED WITH CONDITIONS.** 6 findings (2 high, 2 medium, 2 low), all corrected in the code. The branch is not published and migration `20261230000200_usage_limits_and_consent.sql` is not applied to production; it must be applied before publishing.
+**Verdict: APPROVED WITH CONDITIONS.** 6 findings (2 high, 2 medium, 2 low), all corrected in the code. Published on 2026-12-30 (merge `2b0d02b`), after migration `20261230000200_usage_limits_and_consent.sql` was applied to production.
 
 | Finding | Severity | Status | Title |
 |---|---|---|---|
@@ -198,10 +198,15 @@ Date: 2026-12-30. Branch: `fix/security-audit`. Baseline: `main` at `dcdbff0`.
 | Production, read only: row level security, functions, storage policies | As intended |
 | Privacy notice, sign-up and consent at 390x844 | PASS, browser with a synthetic backend |
 
-Not tested: real Gemini with the new limits, the new browser policy on Vercel, the migration on the real database.
+| Production after the release: permissions, triggers and storage rules in the database | As intended; no row lost |
+| Production after the release: fake token, request from another site, new browser policy, sign-up and notice | PASS |
+| GitHub: Dependabot security updates, `main` protected (pull request and `verify` required) | On |
+
+Not tested: real Gemini with the new limits, and consent with a real account.
 
 ## Depends on the owner
 
 - Gemini billing must be active: on unpaid quota Google may use and read the conversations.
-- `CONTACT_NAME` in Vercel; minimum password length and CAPTCHA in Supabase; Dependabot and protection of `main` in GitHub.
+- Minimum password length and CAPTCHA in Supabase (the app needs changes before CAPTCHA is turned on).
+- Vercel firewall rule for `/api/chat`, 60 requests a minute per IP address: the connected account may not create it.
 - Contracts with ANPD clauses and legal review: see `docs/PRIVACY_OPERATIONS.md`.
