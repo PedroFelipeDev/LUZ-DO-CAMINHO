@@ -5,7 +5,7 @@ import { adjacentChapter, BIBLE } from '../services/bibleService';
 
 const books = index.map((b) => ({
   ...b,
-  chapters: JSON.parse(readFileSync(`public/bible/${b.file}.json`, 'utf8')) as string[][],
+  chapters: JSON.parse(readFileSync(`public/bible/blivre/${b.file}.json`, 'utf8')) as string[][],
 }));
 
 describe('Bible data', () => {
@@ -39,5 +39,16 @@ describe('Bible data', () => {
     }
     expect([steps, at.book.abbrev]).toEqual([1189, 'ap']);
     expect(adjacentChapter('gn', 0, -1)).toBeNull();
+  });
+
+  it('is the licensed text, with its credit and no leftovers (LDC-009)', () => {
+    const verse = (abbrev: string, c: number, v: number) => books.find((b) => b.abbrev === abbrev)!.chapters[c - 1][v - 1];
+    expect(verse('jo', 3, 16)).toBe(
+      'Porque Deus amou ao mundo de tal maneira, que deu o seu Filho unigênito; para que todo aquele que nele crê não pereça, mas tenha a vida eterna.',
+    );
+    expect(verse('mc', 5, 19)).toMatch(/^Jesus se recusou/);
+    expect(readFileSync('public/bible/blivre/LICENCA.txt', 'utf8')).toContain('Creative Commons Atribuição 3.0 Brasil');
+    const odd = books.flatMap((b) => b.chapters.flat().filter((v) => /[`<>\\]|\s\s| [,.;:?!\]]|^—$/.test(v)));
+    expect(odd).toEqual([]);
   });
 });

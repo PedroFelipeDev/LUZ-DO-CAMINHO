@@ -30,6 +30,6 @@ Reading works without an account. Notes, highlights, saved items and the chat re
 
 ## Bible text
 
-The text is stored per book in `public/bible`, with an index in `services/bibleIndex.json`. To replace it, run `node scripts/split-bible.mjs full-bible.json`.
+The text is the **Bíblia Livre (BLIVRE)**, Textus Receptus edition, version 2018.2.0, © Diego Santos, Mario Sérgio and Marco Teles, under [Creative Commons Attribution 3.0 Brazil](https://creativecommons.org/licenses/by/3.0/br/). Credit is required: the app gives it in Help and in copied text. The repository licence does not cover the text.
 
-**The source and licence of the current text are not documented.** The wording matches the NVI translation, which is protected by copyright. Confirm permission or replace the text before promoting the app. The repository licence does not cover it.
+It is stored per book in `public/bible/blivre`, with an index in `services/bibleIndex.json`. To update it, download `bliv-tr_vpl.zip` from the [project's releases](https://github.com/blivre/BibliaLivre/releases/tag/2018.2.0) and run `node scripts/import-bible.mjs bliv-tr_vpl.txt`. For another translation, use a new folder name, so browsers do not mix cached files, and change the credits.

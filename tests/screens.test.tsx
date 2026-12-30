@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeSupabase, signInAs, USER_A } from './support/fakeSupabase';
 
-const text = (file: string) => JSON.parse(readFileSync(`public/bible/${file}.json`, 'utf8'));
+const text = (file: string) => JSON.parse(readFileSync(`public/bible/blivre/${file}.json`, 'utf8'));
 
 let db: FakeSupabase;
 
@@ -15,7 +15,7 @@ const load = async <T,>(path: () => Promise<T>): Promise<T> => {
 
 beforeEach(() => {
   db = new FakeSupabase();
-  db.files = { '/bible/gn.json': text('gn'), '/bible/jo.json': text('jo') };
+  db.files = { '/bible/blivre/gn.json': text('gn'), '/bible/blivre/jo.json': text('jo') };
   vi.stubGlobal('fetch', db.fetch);
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });

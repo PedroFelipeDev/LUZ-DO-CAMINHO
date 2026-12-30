@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { authErrorMessage } from '../services/authErrors';
+import { isLeakedPassword, LEAKED_PASSWORD_MESSAGE } from '../services/passwordCheck';
 import { supabase } from '../services/supabase';
 
 const MIN_LENGTH = 6;
@@ -17,6 +18,10 @@ const NewPasswordView: React.FC<{ onDone: () => void }> = ({ onDone }) => {
     if (password !== confirmation) return setError('As senhas não são iguais.');
     setBusy(true);
     setError(null);
+    if (await isLeakedPassword(password)) {
+      setBusy(false);
+      return setError(LEAKED_PASSWORD_MESSAGE);
+    }
     const { error: updateError } = await supabase.auth.updateUser({ password });
     setBusy(false);
     if (updateError) {

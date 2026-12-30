@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { PrivacyDialog } from './InfoDialogs';
 import { authErrorMessage } from '../services/authErrors';
+import { isLeakedPassword, LEAKED_PASSWORD_MESSAGE } from '../services/passwordCheck';
 import { authLink, supabase } from '../services/supabase';
 
 const AuthView: React.FC = () => {
@@ -8,6 +9,7 @@ const AuthView: React.FC = () => {
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [fullName, setFullName] = useState('');
+    const [accepted, setAccepted] = useState(false);
     const [isLoading, setIsLoading] = useState(false);
     const [errorMessage, setErrorMessage] = useState<string | null>(
         authLink.failed ? 'O link expirou ou já foi usado. Peça um novo.' : null
@@ -42,6 +44,10 @@ const AuthView: React.FC = () => {
 
         try {
             if (isSignUp) {
+                if (await isLeakedPassword(password)) {
+                    setErrorMessage(LEAKED_PASSWORD_MESSAGE);
+                    return;
+                }
                 // Register new user
                 const { data, error } = await supabase.auth.signUp({
                     email: email.trim(),
@@ -231,6 +237,19 @@ const AuthView: React.FC = () => {
                         >
                             Esqueci minha senha
                         </button>
+                    )}
+
+                    {isSignUp && (
+                        <label className="flex min-h-11 items-start gap-3 text-xs leading-relaxed text-gray-700 dark:text-gray-300">
+                            <input
+                                type="checkbox"
+                                checked={accepted}
+                                onChange={(e) => setAccepted(e.target.checked)}
+                                required
+                                className="mt-0.5 size-5 shrink-0 accent-[#8a7300] dark:accent-primary"
+                            />
+                            <span>Li o aviso de privacidade e autorizo guardar minhas anotações e conversas, que podem revelar minha fé.</span>
+                        </label>
                     )}
 
                     {/* Action Button */}

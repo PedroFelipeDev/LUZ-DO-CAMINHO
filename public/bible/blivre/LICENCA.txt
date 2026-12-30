@@ -1,0 +1,10 @@
+Bíblia Livre (BLIVRE), edição Textus Receptus, versão 2018.2.0 (fevereiro de 2018)
+Copyright © Diego Santos, Mario Sérgio e Marco Teles
+https://sites.google.com/site/biblialivre/
+Fonte: https://github.com/blivre/BibliaLivre/releases/tag/2018.2.0
+
+Licença Creative Commons Atribuição 3.0 Brasil
+https://creativecommons.org/licenses/by/3.0/br/
+
+Mudanças feitas neste aplicativo: o texto foi separado por livro e o espaçamento foi corrigido.
+Nenhuma palavra foi alterada.

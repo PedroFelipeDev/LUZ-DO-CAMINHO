@@ -1,6 +1,9 @@
 import React from 'react';
 import Modal from './Modal';
 
+/** Optional public address for privacy requests, set by the owner of the site. */
+const CONTACT_EMAIL = import.meta.env.VITE_CONTACT_EMAIL as string | undefined;
+
 interface SheetProps {
   title: string;
   onClose: () => void;
@@ -49,6 +52,15 @@ export const HelpDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => (
       <p>É preciso entrar na sua conta. As respostas são geradas por inteligência artificial e podem conter erros: confira sempre no texto bíblico.</p>
     </section>
     <section>
+      <h3>Texto bíblico</h3>
+      <p>
+        Bíblia Livre (BLIVRE), edição Textus Receptus, fevereiro de 2018. Copyright © Diego Santos, Mario Sérgio e Marco Teles,{' '}
+        <a href="https://sites.google.com/site/biblialivre/" target="_blank" rel="noopener noreferrer" className="underline">site do projeto</a>. Licença{' '}
+        <a href="https://creativecommons.org/licenses/by/3.0/br/" target="_blank" rel="noopener noreferrer" className="underline">Creative Commons Atribuição 3.0 Brasil</a>.
+      </p>
+      <p>Palavras entre colchetes foram acrescentadas pelos tradutores para dar sentido à frase. Só o espaçamento foi ajustado aqui.</p>
+    </section>
+    <section>
       <h3>Dias consecutivos</h3>
       <p>Cada dia em que você abre a Leitura conectado à sua conta conta como um dia.</p>
     </section>
@@ -71,8 +83,20 @@ export const PrivacyDialog: React.FC<{ onClose: () => void }> = ({ onClose }) =>
       <p>Sua pergunta e as mensagens recentes da conversa são enviadas ao Google Gemini para gerar a resposta. Não enviamos seu nome nem seu e-mail. Evite escrever dados pessoais, seus ou de outras pessoas.</p>
     </section>
     <section>
+      <h3>Por que usamos</h3>
+      <p>Usamos esses dados só para o aplicativo funcionar, com a autorização que você dá ao criar a conta. Não vendemos dados nem mostramos anúncios. Supabase, Vercel e Google podem guardar ou processar dados fora do Brasil.</p>
+      <p>Ao criar ou trocar a senha, verificamos se ela já vazou em outros sites, pelo serviço Have I Been Pwned. A senha não é enviada, só um pedaço de um código gerado a partir dela.</p>
+    </section>
+    <section>
+      <h3>Por quanto tempo</h3>
+      <p>Enquanto sua conta existir. Ao excluir a conta, os dados saem do aplicativo na hora. Cópias de segurança e registros dos serviços podem durar mais algum tempo.</p>
+    </section>
+    <section>
       <h3>Suas escolhas</h3>
-      <p>Em Perfil, Configurações, você pode baixar uma cópia dos seus dados ou excluir sua conta com tudo o que está nela.</p>
+      <p>Em Perfil, Configurações, você pode alterar seu e-mail, baixar uma cópia dos seus dados ou excluir sua conta com tudo o que está nela, o que também retira sua autorização.</p>
+      {CONTACT_EMAIL && (
+        <p>Dúvidas ou pedidos sobre seus dados: <a href={`mailto:${CONTACT_EMAIL}`} className="underline">{CONTACT_EMAIL}</a>.</p>
+      )}
     </section>
   </Sheet>
 );

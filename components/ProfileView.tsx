@@ -6,6 +6,7 @@ import { authErrorMessage } from '../services/authErrors';
 import { prefersDark, saveTheme } from '../services/theme';
 import AuthView from './AuthView';
 import DataSettings from './DataSettings';
+import { isLeakedPassword, LEAKED_PASSWORD_MESSAGE } from '../services/passwordCheck';
 import { HelpDialog, PrivacyDialog } from './InfoDialogs';
 import Modal from './Modal';
 
@@ -137,6 +138,7 @@ const ProfileView: React.FC = () => {
         if (!user) return;
         setUpdatingPassword(true);
         try {
+            if (await isLeakedPassword(passwordInput)) return alert(LEAKED_PASSWORD_MESSAGE);
             const { error } = await supabase.auth.updateUser({
                 password: passwordInput
             });

@@ -113,7 +113,7 @@ const loadBook = (abbrev: string): Promise<string[][]> => {
     let text = texts.get(abbrev);
     if (!text) {
         const file = index.find(b => b.abbrev === abbrev)?.file;
-        text = fetch(`/bible/${file}.json`).then(response => {
+        text = fetch(`/bible/blivre/${file}.json`).then(response => {
             if (!response.ok) throw new Error(`Bible text unavailable (${response.status})`);
             return response.json();
         });

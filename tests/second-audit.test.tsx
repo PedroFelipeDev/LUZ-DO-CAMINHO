@@ -10,7 +10,7 @@ beforeEach(() => {
   vi.resetModules();
   db = new FakeSupabase();
   for (const book of ['gn', 'jo']) {
-    db.files[`/bible/${book}.json`] = JSON.parse(readFileSync(`public/bible/${book}.json`, 'utf8'));
+    db.files[`/bible/blivre/${book}.json`] = JSON.parse(readFileSync(`public/bible/blivre/${book}.json`, 'utf8'));
   }
   vi.stubGlobal('fetch', db.fetch);
   vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -204,4 +204,42 @@ it('stops following the reply when the reader scrolls up (LDC-041)', async () =>
   push('dois', true);
   await screen.findByText('um dois');
   expect(follow).not.toHaveBeenCalled();
+});
+
+describe('creating an account', () => {
+  // SHA-1 of "password" is 5BAA6 1E4C9B93F3F0682250B6CF8331B7EE68FD8
+  const LEAKED = '1E4C9B93F3F0682250B6CF8331B7EE68FD8';
+
+  it('recognises leaked passwords from the hash prefix alone, and never blocks when offline', async () => {
+    const { isLeakedPassword } = await import('../services/passwordCheck');
+    const request = vi.spyOn(globalThis, 'fetch');
+    request.mockResolvedValueOnce(new Response(`0000000000000000000000000000000000A:3\r\n${LEAKED}:42`));
+    expect(await isLeakedPassword('password')).toBe(true);
+    expect(request.mock.calls[0][0]).toBe('https://api.pwnedpasswords.com/range/5BAA6');
+    request.mockResolvedValueOnce(new Response(`${LEAKED}:0`));
+    expect(await isLeakedPassword('password')).toBe(false);
+    request.mockRejectedValueOnce(new Error('offline'));
+    expect(await isLeakedPassword('password')).toBe(false);
+  });
+
+  it('asks for consent, and refuses a leaked password', async () => {
+    const { default: AuthView } = await import('../components/AuthView');
+    const { supabase } = await import('../services/supabase');
+    const signUp = vi.spyOn(supabase.auth, 'signUp').mockResolvedValue({ data: { user: null, session: null }, error: null } as any);
+    render(<AuthView />);
+    await userEvent.click(screen.getByRole('button', { name: 'Criar Conta' }));
+    await userEvent.type(screen.getByLabelText('Nome Completo'), 'Pessoa Teste');
+    await userEvent.type(screen.getByLabelText('E-mail'), 'a@example.test');
+    await userEvent.type(screen.getByLabelText('Senha'), 'password');
+    const submit = screen.getByRole('button', { name: 'Criar Minha Conta' });
+    await userEvent.click(submit);
+    expect(signUp).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('checkbox', { name: /autorizo/ }));
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response(`${LEAKED}:42`));
+    await userEvent.click(submit);
+    expect((await screen.findByRole('alert')).textContent).toContain('vazamentos');
+    expect(signUp).not.toHaveBeenCalled();
+    await userEvent.click(submit);
+    expect((await screen.findByRole('status')).textContent).toContain('Quase lá');
+  });
 });

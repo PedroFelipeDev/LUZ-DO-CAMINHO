@@ -74,6 +74,9 @@ const checkAuth = async (): Promise<boolean> => {
   return true;
 };
 
+/** Credit required by the licence wherever the text leaves the app. */
+const TEXT_CREDIT = 'Bíblia Livre (BLIVRE)';
+
 // Sub-component to handle individual chapter state (actions)
 const ChapterSection: React.FC<{
   chapter: RenderedChapter;
@@ -98,7 +101,7 @@ const ChapterSection: React.FC<{
       try {
         await navigator.share({
           title: title,
-          text: text.substring(0, 2000) + (text.length > 2000 ? '...' : ''), // Limit checks
+          text: `${text.substring(0, 2000)}${text.length > 2000 ? '...' : ''}\n\n${TEXT_CREDIT}`, // Limit checks
           url: window.location.href,
         });
       } catch (err) {
@@ -107,7 +110,7 @@ const ChapterSection: React.FC<{
     } else {
       // Fallback to clipboard
       try {
-        await navigator.clipboard.writeText(text);
+        await navigator.clipboard.writeText(`${text}\n\n${TEXT_CREDIT}`);
         alert("Capítulo copiado para a área de transferência!");
       } catch (err) {
         console.error("Clipboard failed", err);
@@ -460,7 +463,7 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
     const ref = formatSelectedRef();
     
     try {
-      await navigator.clipboard.writeText(`${ref}\n\n${text}`);
+      await navigator.clipboard.writeText(`${ref}\n\n${text}\n\n${TEXT_CREDIT}`);
       alert("Versículos copiados para a área de transferência!");
     } catch (err) {
       console.error("Clipboard failed", err);

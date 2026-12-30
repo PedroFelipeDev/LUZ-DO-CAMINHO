@@ -71,7 +71,7 @@ Timings such as Lighthouse and Core Web Vitals were not measured, because the te
 | LDC-006 | HIGH | VALIDATED | Selecting a verse can open the wrong chapter |
 | LDC-007 | HIGH | FIXED | There is no password recovery |
 | LDC-008 | HIGH | FIXED | Profile photo is stored inside the authentication token |
-| LDC-009 | HIGH | BLOCKED | Bible text appears to be the NVI, with no licence recorded |
+| LDC-009 | HIGH | FIXED | Bible text appears to be the NVI, with no licence recorded |
 | LDC-010 | MEDIUM | VALIDATED | Long press selects and immediately deselects a verse with a mouse |
 | LDC-011 | MEDIUM | VALIDATED | Job and Acts are mislabelled, and Acts is listed in the Old Testament |
 | LDC-012 | MEDIUM | VALIDATED | Saved verses do not open their passage |
@@ -162,9 +162,15 @@ Date: 2026-12-30. Branch: `fix/second-audit`. Baseline: `main` at `29903da`.
 
 Not tested: physical phones, Safari, Firefox, screen readers, real recovery e-mails.
 
+## Follow-up on the same day
+
+- LDC-009: the NVI text was replaced by the Bíblia Livre (CC BY 3.0 Brazil), with credit.
+- Leaked passwords are refused at sign-up and when changing the password; sign-up asks for consent; the privacy notice is more complete.
+- 107 automated tests pass.
+
 ## Still open
 
-- LDC-009: permission to publish the NVI text. Owner's decision.
-- Privacy notice: legal review and a contact channel.
-- Supabase: leaked-password protection is off, and e-mails use the shared sender. Both are dashboard settings.
+- Contact address: set `VITE_CONTACT_EMAIL` in Vercel. The notice still deserves a legal review.
+- E-mails use the shared Supabase sender, which has low limits. An own sender needs an account in an e-mail service.
+- The NVI text remains in the history of the public repository.
 - A question counts towards the daily limit even if Gemini fails, and the limit resets at midnight UTC. Kept as is.

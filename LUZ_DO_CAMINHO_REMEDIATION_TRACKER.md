@@ -5,8 +5,8 @@ Date: 2026-12-28. Branch: `fix/audit-remediation`, from `main` at `04dfe8a`. App
 | Status | Count | Meaning here |
 |---|---|---|
 | VALIDATED | 24 | Corrected, with evidence from tests or a browser |
-| FIXED | 7 | Corrected and tested locally; part of the proof needs a real service or the owner |
-| BLOCKED | 1 | Needs a decision from the owner |
+| FIXED | 8 | Corrected and tested locally; part of the proof needs a real service or the owner |
+| BLOCKED | 0 | Needs a decision from the owner |
 
 All evidence comes from isolated environments with synthetic data. "Migration 0002" means `supabase/migrations/20261228000200_*.sql`, and so on.
 
@@ -85,11 +85,12 @@ All evidence comes from isolated environments with synthetic data. "Migration 00
 ## LDC-009 - Bible text appears to be the NVI, with no licence recorded
 
 - **Severity:** HIGH
-- **Status:** BLOCKED
-- **Files:** `README.md`
-- **Solution:** The open question is documented; the text was not changed. `scripts/split-bible.mjs` makes a replacement simple.
-- **Tests and results:** Not applicable.
-- **Remaining limitations:** Needs the owner: confirm permission for the text or choose another translation.
+- **Status:** FIXED (2026-12-30; was BLOCKED)
+- **Files:** `public/bible/blivre`, `services/bibleIndex.json`, `scripts/import-bible.mjs`, `components/InfoDialogs.tsx`, `components/ReadingView.tsx`, `api/_lib/prompt.ts`, `README.md`
+- **Solution:** No free licence for the NVI was found. The text was replaced by the Bíblia Livre (2018.2.0, Textus Receptus), under CC BY 3.0 Brazil. Credit appears in Help, in shared and copied text, and beside the files. The AI no longer presents quotes as NVI.
+- **Alternatives examined:** Biblica Open Nova Bíblia Viva (CC BY-SA 4.0) is easier to read but freer in wording. Bíblia Portuguesa Mundial (public domain) is an unreviewed draft with leftovers of automatic translation in the text. Nova Bíblia de Acesso Livre has known missing verses.
+- **Tests and results:** `bible-data.test.ts`: 66 books, 1,189 chapters, 31,102 verses, none empty, credit present. Browser: Psalm 23.
+- **Remaining limitations:** The older language ("vós") differs from the NVI. Passages saved before the change keep the old wording. The NVI text remains in the history of the public repository and on the live site until publication. 1 Samuel 20, 3 John and Revelation 12 have one verse fewer, by numbering.
 
 ## LDC-010 - Long press selects and immediately deselects a verse with a mouse
 
@@ -427,3 +428,10 @@ Date: 2026-12-30. Branch: `fix/second-audit`, from `main` at `29903da`. 13 VALID
 - **Solution:** The verse being read stays in place whenever the text is laid out again, including when the font arrives late.
 - **Tests and results:** Browser: 390, 844x390 and 390 px, three text sizes and three reloads, verse 95 kept; no jump over 0.5 px across six chapter insertions.
 - **Remaining limitations:** No automated test: the test environment has no layout.
+
+## Account and privacy additions (2026-12-30)
+
+- **Leaked passwords:** `services/passwordCheck.ts` checks new passwords against Have I Been Pwned with only five characters of a hash. It replaces the Supabase setting, which may need a paid plan. It runs in the browser, so it guides honest users and does not stop direct calls to Supabase.
+- **Consent:** sign-up requires accepting the privacy notice, because notes can reveal religious belief.
+- **Privacy notice:** purpose, retention, processing abroad and withdrawal added. `VITE_CONTACT_EMAIL` shows a contact address when set.
+- **Tests:** `second-audit.test.tsx`; browser.
