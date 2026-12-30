@@ -5,7 +5,7 @@ import { adjacentChapter, BIBLE } from '../services/bibleService';
 
 const books = index.map((b) => ({
   ...b,
-  chapters: JSON.parse(readFileSync(`public/bible/${b.file}.json`, 'utf8')) as string[][],
+  chapters: JSON.parse(readFileSync(`public/bible/nbv/${b.file}.json`, 'utf8')) as string[][],
 }));
 
 describe('Bible data', () => {
@@ -39,5 +39,17 @@ describe('Bible data', () => {
     }
     expect([steps, at.book.abbrev]).toEqual([1189, 'ap']);
     expect(adjacentChapter('gn', 0, -1)).toBeNull();
+  });
+
+  it('is the licensed text, with its credit and no leftovers (LDC-009)', () => {
+    const verse = (abbrev: string, c: number, v: number) => books.find((b) => b.abbrev === abbrev)!.chapters[c - 1][v - 1];
+    expect(verse('jo', 3, 16)).toBe(
+      'Porque Deus amou tanto o mundo que deu o seu Filho único para que todo aquele que crer nele não pereça, mas tenha a vida eterna.',
+    );
+    const licence = readFileSync('public/bible/nbv/LICENCA.txt', 'utf8');
+    expect(licence).toContain('Copyright © 2007, 2010 by Biblica, Inc.');
+    expect(licence).toContain('https://creativecommons.org/licenses/by-sa/4.0');
+    const odd = books.flatMap((b) => b.chapters.flat().filter((v) => /[`<>\\]|\s\s| [,.;:?!\]]|^—$/.test(v)));
+    expect(odd).toEqual([]);
   });
 });

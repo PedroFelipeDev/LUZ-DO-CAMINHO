@@ -3,8 +3,7 @@ import { Message, Tab } from '../types';
 import { PrivacyDialog } from './InfoDialogs';
 import { streamReply, ChatError, ChatErrorCode, MAX_QUESTION_CHARS } from '../services/chatService';
 import { saveChatExchange, getLatestConversation, saveReply, NotSignedInError } from '../services/api';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
+import Markdown from './Markdown';
 import { supabase } from '../services/supabase';
 
 const WELCOME: Message = {
@@ -61,9 +60,17 @@ const ChatView: React.FC<ChatViewProps> = ({ onNavigate }) => {
     loadData();
   }, []);
 
-  // Auto-scroll to bottom
+  // Follow the reply as it grows, unless the reader scrolled up to read something else
+  const followRef = useRef(true);
+  const lastScrollTopRef = useRef(0);
+  const handleScroll = (e: React.UIEvent<HTMLElement>) => {
+    const { scrollTop, scrollHeight, clientHeight } = e.currentTarget;
+    if (scrollHeight - scrollTop - clientHeight < 40) followRef.current = true;
+    else if (scrollTop < lastScrollTopRef.current) followRef.current = false;
+    lastScrollTopRef.current = scrollTop;
+  };
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    if (followRef.current) messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, isLoading]);
 
   /** Asks a question on top of the given conversation and streams the answer into it. */
@@ -74,6 +81,7 @@ const ChatView: React.FC<ChatViewProps> = ({ onNavigate }) => {
     const updateReply = (patch: Partial<Message>) =>
       setMessages(prev => prev.map(msg => msg.id === reply.id ? { ...msg, ...patch } : msg));
 
+    followRef.current = true;
     setMessages([...previous, userMessage, reply]);
     setIsLoading(true);
     try {
@@ -114,7 +122,8 @@ const ChatView: React.FC<ChatViewProps> = ({ onNavigate }) => {
   };
 
   const handleNewConversation = () => {
-    if (isLoading) return;
+    // While history loads, it would replace the new conversation
+    if (isLoading || !isHistoryLoaded) return;
     if (window.confirm("Deseja iniciar uma nova conversa? (O histórico continuará salvo na sua conta)")) {
       conversationIdRef.current = crypto.randomUUID();
       setMessages([WELCOME]);
@@ -154,7 +163,7 @@ const ChatView: React.FC<ChatViewProps> = ({ onNavigate }) => {
       </header>
 
       {/* Chat Area */}
-      <main className="relative min-h-0 flex-1 overflow-y-auto p-4 space-y-6">
+      <main onScroll={handleScroll} className="relative min-h-0 flex-1 overflow-y-auto p-4 space-y-6">
         {historyFailed && (
           <p role="status" className="text-center text-xs text-gray-600 dark:text-gray-300">
             Não foi possível carregar as conversas anteriores. Elas continuam salvas.
@@ -171,7 +180,7 @@ const ChatView: React.FC<ChatViewProps> = ({ onNavigate }) => {
               <div className="flex flex-col items-center gap-1 self-end mb-2">
                 <div
                   className="bg-center bg-no-repeat aspect-square bg-cover rounded-full w-8 shrink-0 shadow-sm border border-gray-200 dark:border-gray-700"
-                  style={{ backgroundImage: 'url("https://lh3.googleusercontent.com/aida-public/AB6AXuBVo2xwlakoqdG5uBzghznvq7-wkBTEYfhVyFT6fJS9OupTlow-I-yp3KgEiH99gs7mfZN1aXn6HZ3qrstQ-TOdc8dFz23Maf8vT9FGWw92sP6zrLG3EkdKJvPmzXigXOGaluDUf0Lub3NC8j6jAcHM5SY2hAN_rWwvxtA2q7TwHvur82PgbcP4FWACWVSV42xbhEG1GYC5t4_FhcERkhF64NqxfxJPIjcdrRcI7olqL40VfnzsY9m8LUXjAfrfu0Nqa0fkNoyM9g")' }}
+                  style={{ backgroundImage: 'url("/ai-avatar.png")' }}
                 ></div>
               </div>
             )}
@@ -212,26 +221,7 @@ const ChatView: React.FC<ChatViewProps> = ({ onNavigate }) => {
                   : 'rounded-bl-none bg-white dark:bg-gray-800 text-[#1c1a0d] dark:text-gray-100 border-gray-100 dark:border-gray-700'
                 }
                 `}>
-                <div className="prose dark:prose-invert max-w-none text-sm leading-relaxed">
-                  <ReactMarkdown
-                    remarkPlugins={[remarkGfm]}
-                    components={{
-                      p: ({ node, ...props }) => <p {...props} className="mb-2 last:mb-0" />,
-                      ul: ({ node, ...props }) => <ul {...props} className="list-disc list-outside ml-4 mb-2 space-y-1" />,
-                      ol: ({ node, ...props }) => <ol {...props} className="list-decimal list-outside ml-4 mb-2 space-y-1" />,
-                      li: ({ node, ...props }) => <li {...props} className="pl-1" />,
-                      strong: ({ node, ...props }) => <strong {...props} className="font-bold text-gold dark:text-primary" />,
-                      em: ({ node, ...props }) => <em {...props} className="italic opacity-90" />,
-                      h1: ({ node, ...props }) => <h3 {...props} className="font-bold text-lg mb-2 mt-4 first:mt-0" />,
-                      h2: ({ node, ...props }) => <h4 {...props} className="font-bold text-base mb-2 mt-3" />,
-                      h3: ({ node, ...props }) => <h5 {...props} className="font-bold text-sm mb-1 mt-2" />,
-                      blockquote: ({ node, ...props }) => <blockquote {...props} className="border-l-4 border-primary/30 pl-3 italic text-gray-600 dark:text-gray-400 mb-2" />,
-                      code: ({ node, ...props }) => <code {...props} className="bg-gray-100 dark:bg-white/10 px-1 py-0.5 rounded text-xs font-mono" />,
-                    }}
-                  >
-                    {msg.text}
-                  </ReactMarkdown>
-                </div>
+                <Markdown>{msg.text}</Markdown>
                 {msg.isStreaming && <span className="inline-block w-2 h-4 ml-1 bg-primary animate-pulse"></span>}
                 {msg.error && (
                   <div role="alert" className="text-sm">

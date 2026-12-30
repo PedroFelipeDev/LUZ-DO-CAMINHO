@@ -2,6 +2,8 @@
 
 Date: 2026-12-28. Branch: `fix/audit-remediation`. Baseline: `main` at `04dfe8a`.
 
+> A second audit on 2026-12-30 is reported at the end. It updates the counts, risks and observations below.
+
 ## Verdict: APPROVED WITH CONDITIONS
 
 The code is ready for a preview deployment. It should not reach the public until the conditions below are met. Nothing was pushed, merged or deployed, and no production data was touched.
@@ -69,7 +71,7 @@ Timings such as Lighthouse and Core Web Vitals were not measured, because the te
 | LDC-006 | HIGH | VALIDATED | Selecting a verse can open the wrong chapter |
 | LDC-007 | HIGH | FIXED | There is no password recovery |
 | LDC-008 | HIGH | FIXED | Profile photo is stored inside the authentication token |
-| LDC-009 | HIGH | BLOCKED | Bible text appears to be the NVI, with no licence recorded |
+| LDC-009 | HIGH | FIXED | Bible text appears to be the NVI, with no licence recorded |
 | LDC-010 | MEDIUM | VALIDATED | Long press selects and immediately deselects a verse with a mouse |
 | LDC-011 | MEDIUM | VALIDATED | Job and Acts are mislabelled, and Acts is listed in the Old Testament |
 | LDC-012 | MEDIUM | VALIDATED | Saved verses do not open their passage |
@@ -125,3 +127,50 @@ These were outside the approved scope:
 ## Changed files
 
 Run `git diff --stat 04dfe8a` on the branch for the full list. Work is in one commit per batch, except batches 5 and 6, which share one.
+
+# Second audit
+
+Date: 2026-12-30. Branch: `fix/second-audit`. Baseline: `main` at `29903da`.
+
+**Verdict: APPROVED WITH CONDITIONS.** 14 new findings (1 high, 6 medium, 7 low), all corrected in the code. The branch is not published and migration `20261230000100_tighten_access.sql` is not applied to production.
+
+| Finding | Severity | Status | Title |
+|---|---|---|---|
+| LDC-033 | HIGH | VALIDATED | Adding browser notes to the account deletes a note |
+| LDC-034 | MEDIUM | VALIDATED | Closing the note editor discards unsaved text |
+| LDC-035 | MEDIUM | VALIDATED | The e-mail being typed in the profile is erased when the session renews |
+| LDC-036 | MEDIUM | VALIDATED | Sign-in messages appear in English or mislead |
+| LDC-037 | MEDIUM | VALIDATED | The icon font downloads every icon |
+| LDC-038 | LOW | VALIDATED | The theme is applied only by the reading screen |
+| LDC-039 | LOW | VALIDATED | Text size and reading position are lost when changing tab |
+| LDC-040 | MEDIUM | VALIDATED | Signed-out readers are told their diary is empty |
+| LDC-041 | LOW | VALIDATED | The chat pulls the reader down while a reply arrives |
+| LDC-042 | LOW | FIXED | The database grants more access than the app needs |
+| LDC-043 | LOW | VALIDATED | Journal: items missing, badly shown or impossible to remove |
+| LDC-044 | LOW | VALIDATED | The streak misses a day when the app stays open |
+| LDC-045 | LOW | VALIDATED | The assistant's picture loads from another site |
+| LDC-046 | MEDIUM | VALIDATED | Turning the phone or changing the text size loses the place |
+
+| Check | Result |
+|---|---|
+| Fresh clone: clean install, type check, 104 tests, build, `npm audit` | PASS, 104 of 104, 0 vulnerabilities, no key in the build |
+| New tests against the old code | They fail, as they should |
+| Six screens, light and dark, at 320, 390, 844x390 and desktop: contrast, overflow, target size | PASS, 48 of 48 states |
+| Reading position, notes, journal, chat, signed-out screens | PASS, browser with a synthetic backend |
+| Production, read only: Vercel errors in 7 days | None |
+| Production, read only: Supabase | Row level security on in every table; logs show chat, saved replies, photo upload and account deletion working |
+
+Not tested: physical phones, Safari, Firefox, screen readers, real recovery e-mails.
+
+## Follow-up on the same day
+
+- LDC-009: the NVI text was replaced by the Biblica Open Nova Bíblia Viva (CC BY-SA 4.0), with credit.
+- Leaked passwords are refused at sign-up and when changing the password; sign-up asks for consent; the privacy notice is more complete.
+- 108 automated tests pass.
+
+## Still open
+
+- Contact address: set `VITE_CONTACT_EMAIL` in Vercel. The notice still deserves a legal review.
+- E-mails use the shared Supabase sender, which has low limits. An own sender needs an account in an e-mail service.
+- The NVI text remains in the history of the public repository.
+- A question counts towards the daily limit even if Gemini fails, and the limit resets at midnight UTC. Kept as is.

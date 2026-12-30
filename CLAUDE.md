@@ -8,5 +8,8 @@ Interface text is Brazilian Portuguese; code, comments and technical documents a
 - `api/chat.ts` is the only code that may use `GEMINI_API_KEY`. Nothing secret may have a `VITE_` name.
 - Database changes are new files in `supabase/migrations`, safe to run twice, with row level security. `tests/migrations.test.ts` runs them on an in-process Postgres; add new personal tables to its isolation test and to `services/account.ts` (export).
 - `text-primary` is too light on light backgrounds: use `text-gold dark:text-primary`. Overlays use `components/Modal.tsx`.
+- Icons: every Material Symbols name used must be in `icon_names` in `index.html`, in alphabetical order; `tests/icons.test.ts` checks it.
+- `ReadingView` keeps the current verse in place with a resize observer. Do not animate the size of verse text.
+- The Bible text is the Biblica Open Nova Bíblia Viva (CC BY-SA 4.0). Do not add the NVI: copies on GitHub carry no permission. Never edit its words, keep its credit, and use a new folder in `public/bible` when replacing it, because browsers cache it.
 
 Checks: `npm run typecheck`, `npm test`, `npm run build`.

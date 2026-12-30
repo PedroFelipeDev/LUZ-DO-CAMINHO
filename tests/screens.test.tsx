@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeSupabase, signInAs, USER_A } from './support/fakeSupabase';
 
-const text = (file: string) => JSON.parse(readFileSync(`public/bible/${file}.json`, 'utf8'));
+const text = (file: string) => JSON.parse(readFileSync(`public/bible/nbv/${file}.json`, 'utf8'));
 
 let db: FakeSupabase;
 
@@ -15,7 +15,7 @@ const load = async <T,>(path: () => Promise<T>): Promise<T> => {
 
 beforeEach(() => {
   db = new FakeSupabase();
-  db.files = { '/bible/gn.json': text('gn'), '/bible/jo.json': text('jo') };
+  db.files = { '/bible/nbv/gn.json': text('gn'), '/bible/nbv/jo.json': text('jo') };
   vi.stubGlobal('fetch', db.fetch);
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
@@ -36,6 +36,13 @@ describe('ReadingView', () => {
     expect(await screen.findByRole('heading', { name: 'João 3' })).toBeTruthy();
     expect(document.getElementById('verse-jo-2-10')!.className).toContain('bg-primary/20');
     expect(localStorage.getItem('pending_nav_chapter')).toBeNull();
+  });
+
+  it('credits the text to readers without an account (LDC-009)', async () => {
+    const { default: ReadingView } = await load(() => import('../components/ReadingView'));
+    render(<ReadingView />);
+    const credit = await screen.findByRole('link', { name: /Nova Bíblia Viva.*Biblica, Inc\./ });
+    expect(credit.getAttribute('href')).toContain('creativecommons.org/licenses/by-sa/4.0');
   });
 
   it('offers a retry when the Bible cannot be loaded (LDC-014)', async () => {

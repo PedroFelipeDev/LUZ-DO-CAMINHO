@@ -24,7 +24,7 @@ class ObserverStub {
     return [];
   }
 }
-Object.assign(globalThis, { IntersectionObserver: ObserverStub });
+Object.assign(globalThis, { IntersectionObserver: ObserverStub, ResizeObserver: ObserverStub });
 if (typeof window !== 'undefined') {
   window.matchMedia ??= ((query: string) => ({ matches: false, media: query })) as unknown as typeof window.matchMedia;
   Element.prototype.scrollIntoView ??= () => {};

@@ -75,16 +75,29 @@ export const setHighlighted = async (keys: string[], highlighted: boolean): Prom
 export const countLocalMarks = (): number =>
   Object.keys(readLocal(LOCAL_NOTES)).length + Object.keys(readLocal(LOCAL_HIGHLIGHTS)).length;
 
-/** Moves browser data into the account. What the account already has wins; local data goes only after success. */
+/**
+ * Moves browser data into the account. A verse with a different note in each place keeps both texts,
+ * the account's first; local data goes only after success.
+ */
 export const claimLocalMarks = async (): Promise<void> => {
   const userId = await requireUserId();
   const notes = Object.entries(readLocal<VerseNotes>(LOCAL_NOTES)).filter(([, note]) => note?.text?.trim());
   if (notes.length > 0) {
-    const { error } = await supabase.from('verse_notes').upsert(
-      notes.map(([key, note]) => ({ user_id: userId, verse_key: key, verse_ref: note.ref, text: note.text })),
-      { onConflict: 'user_id,verse_key', ignoreDuplicates: true },
-    );
-    if (error) throw error;
+    const stored = await getVerseNotes();
+    const rows = notes
+      // Already there when an earlier attempt stopped halfway
+      .filter(([key, note]) => !stored[key]?.text.includes(note.text))
+      .map(([key, note]) => ({
+        user_id: userId,
+        verse_key: key,
+        verse_ref: stored[key]?.ref ?? note.ref ?? key,
+        text: stored[key] ? `${stored[key].text}\n\n${note.text}` : note.text,
+        updated_at: new Date().toISOString(),
+      }));
+    if (rows.length > 0) {
+      const { error } = await supabase.from('verse_notes').upsert(rows, { onConflict: 'user_id,verse_key' });
+      if (error) throw error;
+    }
   }
   const keys = Object.keys(readLocal(LOCAL_HIGHLIGHTS));
   if (keys.length > 0) await setHighlighted(keys, true);

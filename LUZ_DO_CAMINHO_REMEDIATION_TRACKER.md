@@ -5,8 +5,8 @@ Date: 2026-12-28. Branch: `fix/audit-remediation`, from `main` at `04dfe8a`. App
 | Status | Count | Meaning here |
 |---|---|---|
 | VALIDATED | 24 | Corrected, with evidence from tests or a browser |
-| FIXED | 7 | Corrected and tested locally; part of the proof needs a real service or the owner |
-| BLOCKED | 1 | Needs a decision from the owner |
+| FIXED | 8 | Corrected and tested locally; part of the proof needs a real service or the owner |
+| BLOCKED | 0 | Needs a decision from the owner |
 
 All evidence comes from isolated environments with synthetic data. "Migration 0002" means `supabase/migrations/20261228000200_*.sql`, and so on.
 
@@ -85,11 +85,12 @@ All evidence comes from isolated environments with synthetic data. "Migration 00
 ## LDC-009 - Bible text appears to be the NVI, with no licence recorded
 
 - **Severity:** HIGH
-- **Status:** BLOCKED
-- **Files:** `README.md`
-- **Solution:** The open question is documented; the text was not changed. `scripts/split-bible.mjs` makes a replacement simple.
-- **Tests and results:** Not applicable.
-- **Remaining limitations:** Needs the owner: confirm permission for the text or choose another translation.
+- **Status:** FIXED (2026-12-30; was BLOCKED)
+- **Files:** `public/bible/nbv`, `services/bibleIndex.json`, `services/bibleService.ts`, `scripts/import-bible.mjs`, `components/InfoDialogs.tsx`, `components/ReadingView.tsx`, `api/_lib/prompt.ts`, `README.md`
+- **Solution:** The text is now the Biblica Open Nova Bíblia Viva (CC BY-SA 4.0), chosen by the owner. Credit appears after each chapter, in Help, in shared and copied text, and beside the files. The AI does not present quotes as a given translation.
+- **Alternatives examined:** NVI copies on GitHub: none carries permission from Biblica. NVI through the YouVersion Platform: built in commit `585fdf9`, set aside because of an unpublished request limit. Bíblia Livre (CC BY 3.0 BR): more literal, older language, in commit `fe4f4bb`. Bíblia Portuguesa Mundial: unreviewed draft.
+- **Tests and results:** `bible-data.test.ts`: 66 books, 1,189 chapters, 31,105 verses, none empty, credit present. Every verse matches the source file apart from spacing. Browser at 390x844: Psalm 23, John 3:16, scrolling across seven chapters with at most 0.5 px of drift, no console errors.
+- **Remaining limitations:** The translation is freer than the NVI. Judges 5 has one verse more than the NVI and Revelation 12 one fewer. Passages saved before keep the old wording. The NVI text remains in the history of the public repository, and on the live site until publication.
 
 ## LDC-010 - Long press selects and immediately deselects a verse with a mouse
 
@@ -297,3 +298,140 @@ All evidence comes from isolated environments with synthetic data. "Migration 00
 - **Solution:** Consistent line endings; dependencies reinstalled for this Mac.
 - **Tests and results:** Types, tests and build pass in the project folder.
 - **Remaining limitations:** None known.
+
+# Second audit
+
+Date: 2026-12-30. Branch: `fix/second-audit`, from `main` at `29903da`. 13 VALIDATED, 1 FIXED (LDC-042).
+
+## LDC-033 - Adding browser notes to the account deletes a note
+
+- **Severity:** HIGH
+- **Status:** VALIDATED
+- **Files:** `services/verseMarks.ts`
+- **Solution:** When the verse already has a note in the account, both texts are kept, the account's first.
+- **Tests and results:** `api.test.ts`; fails on the old code.
+- **Remaining limitations:** Notes already lost this way cannot be recovered.
+
+## LDC-034 - Closing the note editor discards unsaved text
+
+- **Severity:** MEDIUM
+- **Status:** VALIDATED
+- **Files:** `components/ReadingView.tsx`, `components/JournalView.tsx`
+- **Solution:** Closing, Escape and clicking outside ask first when the text changed. Length limits were added.
+- **Tests and results:** `second-audit.test.tsx`; browser.
+- **Remaining limitations:** None known.
+
+## LDC-035 - The e-mail being typed in the profile is erased when the session renews
+
+- **Severity:** MEDIUM
+- **Status:** VALIDATED
+- **Files:** `components/ProfileView.tsx`
+- **Solution:** The form resets only when the stored values change.
+- **Tests and results:** `second-audit.test.tsx`.
+- **Remaining limitations:** None known.
+
+## LDC-036 - Sign-in messages appear in English or mislead
+
+- **Severity:** MEDIUM
+- **Status:** VALIDATED
+- **Files:** `services/authErrors.ts`, `components/AuthView.tsx`, `components/NewPasswordView.tsx`, `components/ProfileView.tsx`
+- **Solution:** Portuguese messages. Sign-up with an existing address no longer promises an e-mail that never arrives.
+- **Tests and results:** `second-audit.test.tsx`.
+- **Remaining limitations:** Unknown errors use a general message.
+
+## LDC-037 - The icon font downloads every icon
+
+- **Severity:** MEDIUM
+- **Status:** VALIDATED
+- **Files:** `index.html`
+- **Solution:** Only the icons in use are requested: 14 KB instead of 1,147 KB.
+- **Tests and results:** `icons.test.ts` fails when a used icon is not listed; browser.
+- **Remaining limitations:** New icons must be added to the list.
+
+## LDC-038 - The theme is applied only by the reading screen
+
+- **Severity:** LOW
+- **Status:** VALIDATED
+- **Files:** `services/theme.ts`, `index.tsx`
+- **Solution:** Applied before the first screen is drawn.
+- **Tests and results:** `second-audit.test.tsx`.
+- **Remaining limitations:** None known.
+
+## LDC-039 - Text size and reading position are lost when changing tab
+
+- **Severity:** LOW
+- **Status:** VALIDATED
+- **Files:** `components/ReadingView.tsx`
+- **Solution:** Both are saved on the device, the position by verse.
+- **Tests and results:** `second-audit.test.tsx`; browser: Psalm 119:95 kept over tab changes and reloads.
+- **Remaining limitations:** None known.
+
+## LDC-040 - Signed-out readers are told their diary is empty
+
+- **Severity:** MEDIUM
+- **Status:** VALIDATED
+- **Files:** `components/JournalView.tsx`
+- **Solution:** The screen invites them to sign in.
+- **Tests and results:** `second-audit.test.tsx`; browser.
+- **Remaining limitations:** None known.
+
+## LDC-041 - The chat pulls the reader down while a reply arrives
+
+- **Severity:** LOW
+- **Status:** VALIDATED
+- **Files:** `components/ChatView.tsx`
+- **Solution:** It follows the reply only when the reader is at the end. A new conversation waits for the history.
+- **Tests and results:** `second-audit.test.tsx`; browser.
+- **Remaining limitations:** None known.
+
+## LDC-042 - The database grants more access than the app needs
+
+- **Severity:** LOW
+- **Status:** FIXED
+- **Files:** `supabase/migrations/20261230000100_tighten_access.sql`
+- **Solution:** Unneeded privileges, a duplicate policy and four redundant indexes removed; policies read the user once per query.
+- **Tests and results:** `migrations.test.ts`, run twice on Postgres.
+- **Remaining limitations:** **Not applied to production.** Row level security already protects the data there. The migration works with the old and the new code.
+
+## LDC-043 - Journal: items missing, badly shown or impossible to remove
+
+- **Severity:** LOW
+- **Status:** VALIDATED
+- **Files:** `components/JournalView.tsx`, `components/Markdown.tsx`, `services/api.ts`
+- **Solution:** Lists go past 1,000 items, line breaks and formatting are shown, and saved items can be removed after confirmation.
+- **Tests and results:** `api.test.ts`, `second-audit.test.tsx`; browser.
+- **Remaining limitations:** None known.
+
+## LDC-044 - The streak misses a day when the app stays open
+
+- **Severity:** LOW
+- **Status:** VALIDATED
+- **Files:** `components/ReadingView.tsx`
+- **Solution:** The day is recorded when the app is shown again.
+- **Tests and results:** `second-audit.test.tsx`.
+- **Remaining limitations:** None known.
+
+## LDC-045 - The assistant's picture loads from another site
+
+- **Severity:** LOW
+- **Status:** VALIDATED
+- **Files:** `public/ai-avatar.png`, `components/ChatView.tsx`
+- **Solution:** Served by the app: 11 KB instead of 234 KB.
+- **Tests and results:** Browser.
+- **Remaining limitations:** None known.
+
+## LDC-046 - Turning the phone or changing the text size loses the place
+
+- **Severity:** MEDIUM
+- **Status:** VALIDATED
+- **Files:** `components/ReadingView.tsx`, `components/VerseParagraph.tsx`
+- **Solution:** The verse being read stays in place whenever the text is laid out again, including when the font arrives late.
+- **Tests and results:** Browser: 390, 844x390 and 390 px, three text sizes and three reloads, verse 95 kept; no jump over 0.5 px across six chapter insertions.
+- **Remaining limitations:** No automated test: the test environment has no layout.
+
+## Account and privacy additions (2026-12-30)
+
+- **Leaked passwords:** `services/passwordCheck.ts` checks new passwords against Have I Been Pwned with only five characters of a hash. It replaces the Supabase setting, which may need a paid plan. It runs in the browser, so it guides honest users and does not stop direct calls to Supabase.
+- **Consent:** sign-up requires accepting the privacy notice, because notes can reveal religious belief.
+- **Privacy notice:** purpose, retention, processing abroad and withdrawal added. `VITE_CONTACT_EMAIL` shows a contact address when set.
+- **Tests:** `second-audit.test.tsx`; browser.

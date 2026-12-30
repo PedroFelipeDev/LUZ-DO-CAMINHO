@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { PrivacyDialog } from './InfoDialogs';
+import { authErrorMessage } from '../services/authErrors';
+import { isLeakedPassword, LEAKED_PASSWORD_MESSAGE } from '../services/passwordCheck';
 import { authLink, supabase } from '../services/supabase';
 
 const AuthView: React.FC = () => {
@@ -7,6 +9,7 @@ const AuthView: React.FC = () => {
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [fullName, setFullName] = useState('');
+    const [accepted, setAccepted] = useState(false);
     const [isLoading, setIsLoading] = useState(false);
     const [errorMessage, setErrorMessage] = useState<string | null>(
         authLink.failed ? 'O link expirou ou já foi usado. Peça um novo.' : null
@@ -41,6 +44,10 @@ const AuthView: React.FC = () => {
 
         try {
             if (isSignUp) {
+                if (await isLeakedPassword(password)) {
+                    setErrorMessage(LEAKED_PASSWORD_MESSAGE);
+                    return;
+                }
                 // Register new user
                 const { data, error } = await supabase.auth.signUp({
                     email: email.trim(),
@@ -58,7 +65,8 @@ const AuthView: React.FC = () => {
                 if (data.session) {
                     setSuccessMessage("Conta criada e conectada com sucesso!");
                 } else {
-                    setSuccessMessage("Cadastro realizado! Um e-mail de confirmação foi enviado.");
+                    // Supabase gives the same answer when the address already has an account, and then sends nothing
+                    setSuccessMessage("Quase lá! Abra o link de confirmação que enviamos por e-mail. Se ele não chegar, talvez você já tenha uma conta: tente entrar ou recuperar a senha.");
                     // Reset fields
                     setEmail('');
                     setPassword('');
@@ -73,16 +81,9 @@ const AuthView: React.FC = () => {
 
                 if (error) throw error;
             }
-        } catch (error: any) {
+        } catch (error) {
             console.error("Auth error:", error);
-            // Translate common Supabase Auth errors to Portuguese
-            let message = error.message;
-            if (message === "Invalid login credentials") {
-                message = "E-mail ou senha incorretos. Por favor, tente novamente.";
-            } else if (message === "User already registered") {
-                message = "Este endereço de e-mail já está cadastrado.";
-            }
-            setErrorMessage(message || "Ocorreu um erro na autenticação.");
+            setErrorMessage(authErrorMessage(error, "Ocorreu um erro na autenticação. Tente novamente."));
         } finally {
             setIsLoading(false);
         }
@@ -100,7 +101,7 @@ const AuthView: React.FC = () => {
         setIsLoading(false);
         if (error) {
             console.error("Password reset request failed", error);
-            setErrorMessage("Não foi possível enviar o link agora. Tente novamente em alguns minutos.");
+            setErrorMessage(authErrorMessage(error, "Não foi possível enviar o link agora. Tente novamente em alguns minutos."));
         } else {
             // Same answer whether or not the address exists, so accounts cannot be discovered
             setSuccessMessage("Se este e-mail tiver uma conta, você receberá um link para criar uma nova senha.");
@@ -236,6 +237,19 @@ const AuthView: React.FC = () => {
                         >
                             Esqueci minha senha
                         </button>
+                    )}
+
+                    {isSignUp && (
+                        <label className="flex min-h-11 items-start gap-3 text-xs leading-relaxed text-gray-700 dark:text-gray-300">
+                            <input
+                                type="checkbox"
+                                checked={accepted}
+                                onChange={(e) => setAccepted(e.target.checked)}
+                                required
+                                className="mt-0.5 size-5 shrink-0 accent-[#8a7300] dark:accent-primary"
+                            />
+                            <span>Li o aviso de privacidade e autorizo guardar minhas anotações e conversas, que podem revelar minha fé.</span>
+                        </label>
                     )}
 
                     {/* Action Button */}
