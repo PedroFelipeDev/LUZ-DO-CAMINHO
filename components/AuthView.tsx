@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { PrivacyDialog } from './InfoDialogs';
+import { authErrorMessage } from '../services/authErrors';
 import { authLink, supabase } from '../services/supabase';
 
 const AuthView: React.FC = () => {
@@ -58,7 +59,8 @@ const AuthView: React.FC = () => {
                 if (data.session) {
                     setSuccessMessage("Conta criada e conectada com sucesso!");
                 } else {
-                    setSuccessMessage("Cadastro realizado! Um e-mail de confirmação foi enviado.");
+                    // Supabase gives the same answer when the address already has an account, and then sends nothing
+                    setSuccessMessage("Quase lá! Abra o link de confirmação que enviamos por e-mail. Se ele não chegar, talvez você já tenha uma conta: tente entrar ou recuperar a senha.");
                     // Reset fields
                     setEmail('');
                     setPassword('');
@@ -73,16 +75,9 @@ const AuthView: React.FC = () => {
 
                 if (error) throw error;
             }
-        } catch (error: any) {
+        } catch (error) {
             console.error("Auth error:", error);
-            // Translate common Supabase Auth errors to Portuguese
-            let message = error.message;
-            if (message === "Invalid login credentials") {
-                message = "E-mail ou senha incorretos. Por favor, tente novamente.";
-            } else if (message === "User already registered") {
-                message = "Este endereço de e-mail já está cadastrado.";
-            }
-            setErrorMessage(message || "Ocorreu um erro na autenticação.");
+            setErrorMessage(authErrorMessage(error, "Ocorreu um erro na autenticação. Tente novamente."));
         } finally {
             setIsLoading(false);
         }
@@ -100,7 +95,7 @@ const AuthView: React.FC = () => {
         setIsLoading(false);
         if (error) {
             console.error("Password reset request failed", error);
-            setErrorMessage("Não foi possível enviar o link agora. Tente novamente em alguns minutos.");
+            setErrorMessage(authErrorMessage(error, "Não foi possível enviar o link agora. Tente novamente em alguns minutos."));
         } else {
             // Same answer whether or not the address exists, so accounts cannot be discovered
             setSuccessMessage("Se este e-mail tiver uma conta, você receberá um link para criar uma nova senha.");

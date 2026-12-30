@@ -138,7 +138,7 @@ describe('verse notes and highlights (LDC-004)', () => {
     expect(Object.keys(await marks.getHighlights())).toHaveLength(1500);
   });
 
-  it('claims browser data without overwriting the account, and keeps it if that fails', async () => {
+  it('claims browser data without losing either text, and keeps it if that fails (LDC-033)', async () => {
     await marks.saveVerseNote('jo-2-2', 'João 3:2', 'da conta');
     localStorage.setItem('user_verse_notes', JSON.stringify({
       'jo-2-2': { ref: 'João 3:2', text: 'local' },
@@ -155,7 +155,16 @@ describe('verse notes and highlights (LDC-004)', () => {
     await marks.claimLocalMarks();
     expect(marks.countLocalMarks()).toBe(0);
     const notes = await marks.getVerseNotes();
-    expect([notes['jo-2-2'].text, notes['gn-0-1'].text]).toEqual(['da conta', 'local 2']);
+    expect([notes['jo-2-2'].text, notes['gn-0-1'].text]).toEqual(['da conta\n\nlocal', 'local 2']);
+  });
+});
+
+describe('journal lists (LDC-043)', () => {
+  it('are complete beyond 1,000 items', async () => {
+    db.seed('favorites', Array.from({ length: 1200 }, (_, i) => ({ user_id: USER_A, verse_ref: `Salmos ${i}`, text: 'x' })));
+    db.seed('notes', Array.from({ length: 1200 }, (_, i) => ({ user_id: USER_A, book_abbrev: 'sl', chapter_index: i, text: 'x' })));
+    expect(await api.getAllFavorites()).toHaveLength(1200);
+    expect(await api.getAllNotes()).toHaveLength(1200);
   });
 });
 

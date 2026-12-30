@@ -67,7 +67,8 @@ export class FakeSupabase {
         }
         return 0;
       });
-      const limit = Number(url.searchParams.get('limit') ?? Infinity);
+      // Supabase never returns more than 1,000 rows at once
+      const limit = Math.min(1000, Number(url.searchParams.get('limit') ?? Infinity));
       const offset = Number(url.searchParams.get('offset') ?? 0);
       const page = sorted.slice(offset, offset + limit);
       return json(200, page, { 'content-range': `0-${page.length}/${hits.length}` });

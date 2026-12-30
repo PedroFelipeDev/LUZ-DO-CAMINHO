@@ -1,13 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { Tab } from '../types';
 import {
-  getAllNotes, Note, getAllFavorites, Favorite, getSavedReplies, deleteSavedReply, SavedReply, canonicalRef
+  getAllNotes, Note, getAllFavorites, Favorite, getSavedReplies, deleteSavedReply, SavedReply, canonicalRef,
+  deleteFavorite, deleteNote, getUserId
 } from '../services/api';
 import { BIBLE, BOOK_NAMES } from '../services/bibleService';
 import { getVerseNotes } from '../services/verseMarks';
 import LocalMarksBanner from './LocalMarksBanner';
 import { normalizeText, referenceToNavKey } from '../services/references';
 import LoadError from './LoadError';
+import Markdown from './Markdown';
 
 /** Before saved replies had their own table they were stored under these names. */
 const isLegacyReplyNote = (note: Note) => note.book_abbrev === 'Chat';
@@ -21,6 +23,7 @@ const JournalView: React.FC<JournalViewProps> = ({ onNavigate }) => {
   const [activeTab, setActiveTab] = useState<'NOTES' | 'SAVED'>('NOTES');
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
+  const [signedOut, setSignedOut] = useState(false);
   const [reloadCount, setReloadCount] = useState(0);
   const [localNotes, setLocalNotes] = useState<Note[]>([]);
   const [localVerseNotes, setLocalVerseNotes] = useState<{ key: string; ref: string; text: string }[]>([]);
@@ -33,6 +36,7 @@ const JournalView: React.FC<JournalViewProps> = ({ onNavigate }) => {
   useEffect(() => {
     let isMounted = true;
     setLoadFailed(false);
+    getUserId().then(userId => { if (isMounted) setSignedOut(!userId); });
 
     const loadNotes = async () => {
       setLoading(true);
@@ -106,16 +110,31 @@ const JournalView: React.FC<JournalViewProps> = ({ onNavigate }) => {
     }
   };
 
-  const handleDeleteReply = async (reply: SavedReply) => {
-    if (!window.confirm('Remover esta resposta salva? Não é possível desfazer.')) return;
+  const confirmAndRemove = async (what: string, remove: () => Promise<void>) => {
+    if (!window.confirm(`Remover ${what}? Não é possível desfazer.`)) return;
     try {
-      await deleteSavedReply(reply.id);
-      setReplies(prev => prev.filter(r => r.id !== reply.id));
+      await remove();
     } catch (error) {
-      console.error('Failed to delete saved reply', error);
+      console.error('Failed to remove saved item', error);
       alert('Não foi possível remover. Tente novamente.');
     }
   };
+
+  const removeReply = (reply: SavedReply) => confirmAndRemove('esta resposta salva', async () => {
+    await deleteSavedReply(reply.id);
+    setReplies(prev => prev.filter(r => r.id !== reply.id));
+  });
+  const removeFavorite = (fav: Favorite) => confirmAndRemove(
+    isLegacyReplyFavorite(fav) ? 'esta resposta salva' : `${canonicalRef(fav.verse_ref)} dos salvos`,
+    async () => {
+      await deleteFavorite(fav.id);
+      setLocalFavorites(prev => prev.filter(f => f.id !== fav.id));
+    },
+  );
+  const removeLegacyNote = (note: Note) => confirmAndRemove('esta resposta salva', async () => {
+    await deleteNote(note.id!);
+    setLocalNotes(prev => prev.filter(n => n.id !== note.id));
+  });
 
   const noteTitle = (note: Note) => `${BOOK_NAMES[note.book_abbrev] ?? note.book_abbrev} ${note.chapter_index + 1}`;
   const wanted = normalizeText(query);
@@ -126,8 +145,8 @@ const JournalView: React.FC<JournalViewProps> = ({ onNavigate }) => {
   const passages = localFavorites.filter(fav => !isLegacyReplyFavorite(fav) && matches(fav.verse_ref, fav.text));
   const visibleReplies = replies.filter(reply => matches(reply.text));
   const legacyReplies = (activeTab === 'NOTES'
-    ? localNotes.filter(isLegacyReplyNote)
-    : localFavorites.filter(isLegacyReplyFavorite)
+    ? localNotes.filter(isLegacyReplyNote).map(note => ({ text: note.text, remove: () => removeLegacyNote(note) }))
+    : localFavorites.filter(isLegacyReplyFavorite).map(fav => ({ text: fav.text, remove: () => removeFavorite(fav) }))
   ).filter(item => matches(item.text));
   const nothingFound = Boolean(wanted) && !loading && !loadFailed && legacyReplies.length + visibleReplies.length +
     (activeTab === 'NOTES' ? verseNotes.length + chapterNotes.length : passages.length) === 0;
@@ -135,15 +154,13 @@ const JournalView: React.FC<JournalViewProps> = ({ onNavigate }) => {
   const renderReplies = () => (visibleReplies.length > 0 || legacyReplies.length > 0) && (
     <section className="space-y-3 pt-2">
       <h3 className="text-xs text-gray-600 dark:text-gray-400 uppercase tracking-widest pl-1 mb-1">Respostas da Bíblia AI</h3>
-      {[...visibleReplies.map(reply => ({ text: reply.text, reply })), ...legacyReplies.map(({ text }) => ({ text, reply: null }))]
-        .map(({ text, reply }, idx) => (
-          <article key={reply ? reply.id : `legacy-${idx}`} className="bg-white dark:bg-white/5 p-5 rounded-2xl border border-gray-100 dark:border-white/10 shadow-sm">
-            <p className="whitespace-pre-wrap text-gray-600 dark:text-gray-300 text-sm leading-relaxed">{text}</p>
-            {reply && (
-              <button type="button" onClick={() => handleDeleteReply(reply)} className="mt-2 min-h-11 text-sm font-bold underline text-gray-600 dark:text-gray-300">
-                Remover
-              </button>
-            )}
+      {[...visibleReplies.map(reply => ({ text: reply.text, remove: () => removeReply(reply) })), ...legacyReplies]
+        .map(({ text, remove }, idx) => (
+          <article key={idx} className="bg-white dark:bg-white/5 p-5 rounded-2xl border border-gray-100 dark:border-white/10 shadow-sm">
+            <div className="text-gray-600 dark:text-gray-300"><Markdown>{text}</Markdown></div>
+            <button type="button" onClick={remove} className="mt-2 min-h-11 text-sm font-bold underline text-gray-600 dark:text-gray-300">
+              Remover
+            </button>
           </article>
         ))}
     </section>
@@ -236,12 +253,28 @@ const JournalView: React.FC<JournalViewProps> = ({ onNavigate }) => {
             />
           )}
 
-          {nothingFound && (
+          {signedOut && !loading && !loadFailed && (
+            <div className="text-center py-20">
+              <h3 className="font-bold text-[#1c1a0d] dark:text-white text-lg mb-1">Entre para ver seu diário</h3>
+              <p className="text-gray-600 dark:text-gray-400 text-sm max-w-[280px] mx-auto leading-relaxed">
+                Suas anotações e itens salvos ficam guardados na sua conta.
+              </p>
+              <button
+                type="button"
+                onClick={() => onNavigate?.(Tab.PROFILE)}
+                className="mt-6 min-h-11 rounded-full bg-primary px-6 font-bold text-sm text-[#1c1a0d]"
+              >
+                Entrar
+              </button>
+            </div>
+          )}
+
+          {nothingFound && !signedOut && (
             <p role="status" className="text-center py-10 text-sm text-gray-600 dark:text-gray-300">Nada encontrado para "{query}".</p>
           )}
 
           {/* Notes Tab View */}
-          {!loadFailed && activeTab === 'NOTES' && (
+          {!loadFailed && (loading || !signedOut) && activeTab === 'NOTES' && (
             loading ? (
               <div className="flex justify-center py-20">
                 <div className="animate-spin rounded-full h-8 w-8 border-t-2 border-b-2 border-primary"></div>
@@ -288,7 +321,7 @@ const JournalView: React.FC<JournalViewProps> = ({ onNavigate }) => {
                               arrow_forward
                             </span>
                           </div>
-                          <p className="text-gray-600 dark:text-gray-300 text-sm leading-relaxed p-3 bg-gray-50/50 dark:bg-black/10 rounded-xl border border-gray-100/50 dark:border-white/5 font-sans">
+                          <p className="text-gray-600 dark:text-gray-300 text-sm leading-relaxed p-3 bg-gray-50/50 dark:bg-black/10 rounded-xl border border-gray-100/50 dark:border-white/5 font-sans whitespace-pre-wrap">
                             {vnote.text}
                           </p>
                         </div>
@@ -321,7 +354,7 @@ const JournalView: React.FC<JournalViewProps> = ({ onNavigate }) => {
                               arrow_forward
                             </span>
                           </div>
-                          <p className="text-gray-600 dark:text-gray-300 text-sm leading-relaxed p-3 bg-gray-50/50 dark:bg-black/10 rounded-xl border border-gray-100/50 dark:border-white/5 font-sans line-clamp-4">
+                          <p className="text-gray-600 dark:text-gray-300 text-sm leading-relaxed p-3 bg-gray-50/50 dark:bg-black/10 rounded-xl border border-gray-100/50 dark:border-white/5 font-sans whitespace-pre-wrap line-clamp-4">
                             {note.text}
                           </p>
                         </div>
@@ -335,7 +368,7 @@ const JournalView: React.FC<JournalViewProps> = ({ onNavigate }) => {
           )}
 
           {/* Saved Tab View (Favorites) */}
-          {!loadFailed && activeTab === 'SAVED' && (
+          {!loadFailed && (loading || !signedOut) && activeTab === 'SAVED' && (
             loading ? (
               <div className="flex justify-center py-20">
                 <div className="animate-spin rounded-full h-8 w-8 border-t-2 border-b-2 border-primary"></div>
@@ -384,6 +417,15 @@ const JournalView: React.FC<JournalViewProps> = ({ onNavigate }) => {
                       <p className="text-gray-600 dark:text-gray-300 text-sm leading-relaxed line-clamp-2 italic bg-gray-50/50 dark:bg-black/10 p-3 rounded-xl border border-gray-100/50 dark:border-white/5 font-sans">
                         "{fav.text}"
                       </p>
+                      {/* Above the link that covers the card */}
+                      <button
+                        type="button"
+                        aria-label={`Remover ${canonicalRef(fav.verse_ref)} dos salvos`}
+                        onClick={() => removeFavorite(fav)}
+                        className="relative z-10 mt-2 min-h-11 text-sm font-bold underline text-gray-600 dark:text-gray-300"
+                      >
+                        Remover
+                      </button>
                     </div>
                   ))}
                 </div>

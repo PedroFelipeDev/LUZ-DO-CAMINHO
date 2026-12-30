@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { authErrorMessage } from '../services/authErrors';
 import { supabase } from '../services/supabase';
 
 const MIN_LENGTH = 6;
@@ -20,7 +21,7 @@ const NewPasswordView: React.FC<{ onDone: () => void }> = ({ onDone }) => {
     setBusy(false);
     if (updateError) {
       console.error('Password recovery failed', updateError);
-      setError('Não foi possível salvar a senha. Escolha outra ou peça um novo link.');
+      setError(authErrorMessage(updateError, 'Não foi possível salvar a senha. Escolha outra ou peça um novo link.'));
       return;
     }
     alert('Senha atualizada com sucesso!');

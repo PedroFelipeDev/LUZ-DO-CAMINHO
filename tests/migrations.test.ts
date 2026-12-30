@@ -71,9 +71,17 @@ describe('migrations (LDC-018)', () => {
     await as(A, `insert into ${table} ${insert}`);
     expect((await as(A, `select 1 from ${table}`)).length).toBeGreaterThan(0);
     expect(await as(B, `select 1 from ${table}`)).toEqual([]);
-    expect(await as(null, `select 1 from ${table}`)).toEqual([]);
+    await expect(as(null, `select 1 from ${table}`)).rejects.toThrow(/permission denied/);
     expect(await as(B, `delete from ${table} returning 1`)).toEqual([]);
     await expect(as(B, `insert into ${table} ${insert}`)).rejects.toThrow(/row-level security/);
+    await expect(as(A, `truncate ${table}`)).rejects.toThrow(/permission denied/);
+  });
+
+  it('evaluates the user once per query in every policy (LDC-042)', async () => {
+    const { rows } = await db.query<{ qual: string }>(
+      `select tablename, qual from pg_policies where schemaname = 'public' and qual like '%auth.uid()%' and qual not ilike '%select auth.uid()%'`,
+    );
+    expect(rows).toEqual([]);
   });
 
   it('restricts photo files to their owner folder', async () => {
@@ -88,6 +96,7 @@ describe('migrations (LDC-018)', () => {
     await db.exec(`insert into devotionals (date_day, date_month, title, preview, is_published)
                    values ('1', 'JAN', 'publicado', 'x', true), ('2', 'JAN', 'rascunho', 'x', false)`);
     expect(await as(null, 'select title from devotionals')).toEqual([{ title: 'publicado' }]);
+    await expect(as(A, 'delete from devotionals')).rejects.toThrow(/permission denied/);
   });
 });
 

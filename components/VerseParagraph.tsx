@@ -93,7 +93,8 @@ const VerseParagraph: React.FC<VerseParagraphProps> = ({
       onPointerUp={cancelPress}
       onPointerLeave={cancelPress}
       onPointerCancel={cancelPress}
-      className={`transition-all duration-300 rounded px-2.5 py-1.5 relative cursor-pointer select-none [-webkit-touch-callout:none] ${
+      // Colours only: an animated text size would defeat the scroll correction in ReadingView
+      className={`transition-colors duration-300 rounded px-2.5 py-1.5 relative cursor-pointer select-none [-webkit-touch-callout:none] ${
         isSelected
           ? 'bg-primary/25 border-l-4 border-primary pl-4'
           : isFlashing

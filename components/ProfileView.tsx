@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { supabase } from '../services/supabase';
 import { getProfileStats, ProfileStats } from '../services/api';
 import { isEmbeddedAvatar, migrateEmbeddedAvatar, uploadAvatar } from '../services/avatar';
+import { authErrorMessage } from '../services/authErrors';
+import { prefersDark, saveTheme } from '../services/theme';
 import AuthView from './AuthView';
 import DataSettings from './DataSettings';
 import { HelpDialog, PrivacyDialog } from './InfoDialogs';
@@ -22,32 +24,19 @@ const ProfileView: React.FC = () => {
     const [updatingPassword, setUpdatingPassword] = useState(false);
     const [updatingAvatar, setUpdatingAvatar] = useState(false);
 
-    const [isDarkTheme, setIsDarkTheme] = useState(() => {
-        if (typeof document !== 'undefined') {
-            return document.documentElement.classList.contains('dark');
-        }
-        return false;
-    });
+    const [isDarkTheme, setIsDarkTheme] = useState(prefersDark);
 
-    useEffect(() => {
-        if (user) {
-            setEmailInput(user.email || "");
-            setAvatarInput(user.user_metadata?.avatar_url || user.user_metadata?.picture || "");
-        }
-    }, [user]);
+    // Values, not the user object: the session is renewed whenever the tab regains focus,
+    // and that must not erase an address being typed
+    const userId = user?.id;
+    const savedEmail = user?.email ?? "";
+    const savedAvatar = user?.user_metadata?.avatar_url || user?.user_metadata?.picture || "";
+    useEffect(() => setEmailInput(savedEmail), [savedEmail]);
+    useEffect(() => setAvatarInput(savedAvatar), [savedAvatar]);
 
     const changeThemeMode = (mode: 'light' | 'dark') => {
-        if (mode === 'dark') {
-            document.documentElement.classList.remove('light');
-            document.documentElement.classList.add('dark');
-            localStorage.setItem('theme', 'dark');
-            setIsDarkTheme(true);
-        } else {
-            document.documentElement.classList.remove('dark');
-            document.documentElement.classList.add('light');
-            localStorage.setItem('theme', 'light');
-            setIsDarkTheme(false);
-        }
+        saveTheme(mode === 'dark');
+        setIsDarkTheme(mode === 'dark');
     };
 
     useEffect(() => {
@@ -78,7 +67,7 @@ const ProfileView: React.FC = () => {
 
     // Load Stats when user is available
     useEffect(() => {
-        if (user) {
+        if (userId) {
             getProfileStats()
                 .then(result => {
                     setStats(result);
@@ -89,7 +78,7 @@ const ProfileView: React.FC = () => {
                     setStatsFailed(true);
                 });
         }
-    }, [user]);
+    }, [userId]);
 
     const handleLogout = async () => {
         try {
@@ -132,13 +121,13 @@ const ProfileView: React.FC = () => {
         setUpdatingEmail(true);
         try {
             const { error } = await supabase.auth.updateUser({
-                email: emailInput
+                email: emailInput.trim()
             });
             if (error) throw error;
-            alert("E-mail atualizado! Um link de validação foi enviado para ambos os e-mails (antigo e novo) para confirmar a alteração.");
-        } catch (error: any) {
+            alert("Falta confirmar! Enviamos um link para o e-mail antigo e para o novo. O endereço só muda depois da confirmação.");
+        } catch (error) {
             console.error(error);
-            alert(`Erro ao atualizar e-mail: ${error.message || error}`);
+            alert(authErrorMessage(error, "Não foi possível alterar o e-mail. Tente novamente."));
         } finally {
             setUpdatingEmail(false);
         }
@@ -154,9 +143,9 @@ const ProfileView: React.FC = () => {
             if (error) throw error;
             alert("Senha atualizada com sucesso!");
             setPasswordInput("");
-        } catch (error: any) {
+        } catch (error) {
             console.error(error);
-            alert(`Erro ao atualizar senha: ${error.message || error}`);
+            alert(authErrorMessage(error, "Não foi possível alterar a senha. Tente novamente."));
         } finally {
             setUpdatingPassword(false);
         }
@@ -386,7 +375,7 @@ const ProfileView: React.FC = () => {
                                     />
                                     <button
                                         onClick={handleUpdateEmail}
-                                        disabled={updatingEmail || emailInput === user.email}
+                                        disabled={updatingEmail || !emailInput.trim() || emailInput.trim() === user.email}
                                         className="bg-[#1c1a0d] dark:bg-white text-white dark:text-[#1c1a0d] font-bold text-xs px-3.5 rounded-xl hover:opacity-90 transition-all active:scale-95 disabled:opacity-40"
                                     >
                                         {updatingEmail ? "..." : "Alterar"}

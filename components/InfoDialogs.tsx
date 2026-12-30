@@ -42,7 +42,7 @@ export const HelpDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => (
     </section>
     <section>
       <h3>Encontrar o que você guardou</h3>
-      <p>O Diário reúne suas anotações e itens salvos. Use a lupa para pesquisar.</p>
+      <p>O Diário reúne suas anotações e itens salvos. Use a lupa para pesquisar. Para apagar uma anotação, abra-a na Leitura, limpe o texto e salve.</p>
     </section>
     <section>
       <h3>Conversar com a Bíblia AI</h3>
@@ -59,11 +59,12 @@ export const PrivacyDialog: React.FC<{ onClose: () => void }> = ({ onClose }) =>
   <Sheet title="Privacidade" onClose={onClose}>
     <section>
       <h3>O que guardamos</h3>
-      <p>Seu nome, e-mail e foto (se você enviar uma), suas anotações, destaques, itens salvos, conversas com a Bíblia AI e os dias em que você leu. Esse conteúdo pode revelar sua fé, por isso só você tem acesso a ele pelo aplicativo.</p>
+      <p>Seu nome, e-mail e foto (se você enviar uma), suas anotações, destaques, itens salvos, conversas com a Bíblia AI, quantas perguntas fez por dia e os dias em que você leu. Esse conteúdo pode revelar sua fé, por isso só você tem acesso a ele pelo aplicativo.</p>
     </section>
     <section>
       <h3>Onde fica</h3>
-      <p>Os dados ficam na sua conta, no serviço Supabase. A foto de perfil fica em um endereço público, difícil de adivinhar. Neste aparelho guardamos o tema, o último capítulo lido e a sua sessão.</p>
+      <p>Os dados ficam na sua conta, no serviço Supabase. A foto de perfil fica em um endereço público, difícil de adivinhar. Neste aparelho guardamos o tema, o tamanho do texto, o último trecho lido e a sua sessão.</p>
+      <p>O site é hospedado na Vercel, e as letras e os ícones vêm do Google Fonts. Como em qualquer site, esses serviços recebem o endereço IP do seu aparelho.</p>
     </section>
     <section>
       <h3>Bíblia AI</h3>

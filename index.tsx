@@ -4,6 +4,9 @@ import './index.css';
 import App from './App';
 import ErrorBoundary from './components/ErrorBoundary';
 import { isSupabaseConfigured } from './services/supabase';
+import { applySavedTheme } from './services/theme';
+
+applySavedTheme();
 
 const rootElement = document.getElementById('root');
 if (!rootElement) {

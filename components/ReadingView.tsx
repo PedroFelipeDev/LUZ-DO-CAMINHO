@@ -4,6 +4,8 @@ import { getHighlights, getVerseNotes, saveVerseNote, setHighlighted, Highlights
 import { supabase } from '../services/supabase';
 import { adjacentChapter, BIBLE, BibleBook, isNewTestament, loadChapter } from '../services/bibleService';
 import { formatReference, normalizeText, parseNavKey } from '../services/references';
+import { localDate } from '../services/streak';
+import { prefersDark, saveTheme } from '../services/theme';
 import LoadError from './LoadError';
 import LocalMarksBanner from './LocalMarksBanner';
 import Modal from './Modal';
@@ -24,6 +26,23 @@ const loadRenderedChapter = async (book: BibleBook, chapterIndex: number): Promi
   verses: await loadChapter(book.abbrev, chapterIndex),
   key: `${book.abbrev}-${chapterIndex}`
 });
+
+const FONT_SIZES: FontSize[] = ['normal', 'large', 'xlarge'];
+const savedFontSize = (): FontSize =>
+  FONT_SIZES.find(size => size === localStorage.getItem('font_size')) ?? 'normal';
+
+/** Where to reopen the Bible, as a navigation key. */
+const rememberPosition = (key: string) => localStorage.setItem('last_read_chapter', key);
+
+const offsetIn = (container: HTMLElement, el: HTMLElement): number =>
+  el.getBoundingClientRect().top - container.getBoundingClientRect().top;
+
+const confirmDiscard = (changed: boolean) =>
+  !changed || window.confirm('Descartar o que você escreveu e ainda não salvou?');
+
+/** Length limits of the database columns. */
+const MAX_CHAPTER_NOTE = 50_000;
+const MAX_VERSE_NOTE = 20_000;
 
 /** Chapters kept on the page; the farthest ones are dropped so long sessions stay fast. */
 const MAX_RENDERED_CHAPTERS = 10;
@@ -227,28 +246,7 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
   }, []);
   useEffect(() => { loadMarks(); }, [loadMarks]);
 
-  const [isDarkMode, setIsDarkMode] = useState(() => {
-    if (typeof document !== 'undefined') {
-      return document.documentElement.classList.contains('dark');
-    }
-    return false;
-  });
-
-  // Load and apply theme on mount
-  useEffect(() => {
-    const savedTheme = localStorage.getItem('theme');
-    const systemPrefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-    
-    if (savedTheme === 'dark' || (!savedTheme && systemPrefersDark)) {
-      document.documentElement.classList.remove('light');
-      document.documentElement.classList.add('dark');
-      setIsDarkMode(true);
-    } else {
-      document.documentElement.classList.remove('dark');
-      document.documentElement.classList.add('light');
-      setIsDarkMode(false);
-    }
-  }, []);
+  const [isDarkMode, setIsDarkMode] = useState(prefersDark);
 
   // Navigation State
   const [currentTitle, setCurrentTitle] = useState("Carregando...");
@@ -271,25 +269,31 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
   // Note Modal State
   const [noteModalOpen, setNoteModalOpen] = useState(false);
   const [currentNote, setCurrentNote] = useState("");
+  const [storedNote, setStoredNote] = useState("");
   const [activeNoteChapter, setActiveNoteChapter] = useState<RenderedChapter | null>(null);
 
-  const [fontSize, setFontSize] = useState<FontSize>('normal');
+  const [fontSize, setFontSize] = useState<FontSize>(savedFontSize);
   // Track the key of the chapter currently driving the title/focus
   const [activeChapterKey, setActiveChapterKey] = useState<string | null>(null);
-
-  // Save last read chapter to localStorage
-  useEffect(() => {
-    if (activeChapterKey) {
-      localStorage.setItem('last_read_chapter', activeChapterKey);
-    }
-  }, [activeChapterKey]);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const topSentinelRef = useRef<HTMLDivElement>(null);
   const bottomSentinelRef = useRef<HTMLDivElement>(null);
   const isFetchingRef = useRef(false);
   const scrollTargetRef = useRef<{ verseId: string | null } | null>(null);
-  const anchorRef = useRef<{ key: string; top: number } | null>(null);
+  const anchorRef = useRef<{ id: string; top: number } | null>(null);
+  const textRef = useRef<HTMLDivElement>(null);
+  /** The verse being read (element id), its distance from the top of the reading area, and the heights at that moment. */
+  const placeRef = useRef<{ id: string; top: number; height: number; textHeight: number } | null>(null);
+  const rememberPlace = (id: string | undefined) => {
+    const verse = id && document.getElementById(id);
+    const container = containerRef.current;
+    if (verse && container) placeRef.current = { id: verse.id, top: offsetIn(container, verse), height: container.clientHeight, textHeight: textRef.current!.offsetHeight };
+  };
+  // Until the resize observer below corrects a new layout, positions read from it would be the displaced ones
+  const followScroll = () => {
+    if (placeRef.current && placeRef.current.textHeight === textRef.current?.offsetHeight) rememberPlace(placeRef.current.id);
+  };
   // Grows with every jump, so a slower earlier download cannot replace a later choice
   const navigationRef = useRef(0);
   const failedTargetRef = useRef<{ book: BibleBook; chapterIndex: number; verse?: number } | null>(null);
@@ -406,6 +410,11 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
     setIsSelectionMode(false);
   };
 
+  const closeVerseNote = () => {
+    const stored = (activeVerseNoteKey && verseNotes[activeVerseNoteKey]?.text) || "";
+    if (confirmDiscard(currentVerseNoteText !== stored)) setVerseNoteModalOpen(false);
+  };
+
   const handleSaveVerseNote = async () => {
     if (!activeVerseNoteKey) return;
     try {
@@ -465,27 +474,14 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
 
   // --- Actions ---
   const cycleFontSize = () => {
-    setFontSize(prev => {
-      if (prev === 'normal') return 'large';
-      if (prev === 'large') return 'xlarge';
-      return 'normal';
-    });
+    const next = FONT_SIZES[(FONT_SIZES.indexOf(fontSize) + 1) % FONT_SIZES.length];
+    localStorage.setItem('font_size', next);
+    setFontSize(next);
   };
 
   const toggleTheme = () => {
-    setIsDarkMode(prev => {
-      const next = !prev;
-      if (next) {
-        document.documentElement.classList.remove('light');
-        document.documentElement.classList.add('dark');
-        localStorage.setItem('theme', 'dark');
-      } else {
-        document.documentElement.classList.remove('dark');
-        document.documentElement.classList.add('light');
-        localStorage.setItem('theme', 'light');
-      }
-      return next;
-    });
+    saveTheme(!isDarkMode);
+    setIsDarkMode(!isDarkMode);
   };
 
   const handleToggleFavorite = async (chapter: RenderedChapter) => {
@@ -506,7 +502,7 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
 
   // --- Programmatic navigation ---
   /** Replaces the page with one chapter; the layout effect below then positions the verse. */
-  const showChapter = useCallback(async (book: BibleBook, chapterIndex: number, verse?: number) => {
+  const showChapter = useCallback(async (book: BibleBook, chapterIndex: number, verse?: number, flash = true) => {
     const navigation = ++navigationRef.current;
     isFetchingRef.current = true;
     setLoadFailed(false);
@@ -520,7 +516,8 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
       scrollTargetRef.current = { verseId };
       setRenderedChapters([chapter]);
       setActiveChapterKey(chapter.key);
-      setFlashVerseId(verseId);
+      rememberPosition(verse ? `${chapter.key}-${verse}` : chapter.key);
+      setFlashVerseId(flash ? verseId : null);
     } catch (error) {
       if (navigation !== navigationRef.current) return;
       console.error("Failed to load chapter", error);
@@ -540,16 +537,34 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
     if (target) {
       scrollTargetRef.current = null;
       const el = target.verseId && document.getElementById(target.verseId);
-      container.scrollTop = el
-        ? container.scrollTop + el.getBoundingClientRect().top - container.getBoundingClientRect().top - container.clientHeight * 0.15
-        : 0;
+      container.scrollTop = el ? container.scrollTop + offsetIn(container, el) - container.clientHeight * 0.15 : 0;
+      placeRef.current = null;
+      if (el) rememberPlace(el.id);
     } else if (anchor) {
       anchorRef.current = null;
-      const section = container.querySelector(`[data-key="${anchor.key}"]`);
-      if (section) container.scrollTop += section.getBoundingClientRect().top - anchor.top;
+      const el = document.getElementById(anchor.id);
+      if (el) container.scrollTop += el.getBoundingClientRect().top - anchor.top;
+      rememberPlace(placeRef.current?.id);
     }
     isFetchingRef.current = false;
   }, [renderedChapters]);
+
+  // Turning the phone, changing the text size or a font that arrives late lays the text out again.
+  // Resize observers run before the visibility observer below, so the place is still the one being read.
+  useEffect(() => {
+    const container = containerRef.current!;
+    const observer = new ResizeObserver(() => {
+      const place = placeRef.current;
+      const verse = place && document.getElementById(place.id);
+      if (!verse) return;
+      // A shorter screen could hide it; otherwise it must not move at all, as when chapters are inserted
+      const top = container.clientHeight === place.height ? place.top : Math.min(place.top, container.clientHeight * 0.4);
+      container.scrollTop += offsetIn(container, verse) - top;
+      rememberPlace(verse.id);
+    });
+    observer.observe(textRef.current!);
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     if (!flashVerseId) return;
@@ -557,17 +572,28 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
     return () => clearTimeout(timer);
   }, [flashVerseId]);
 
+  // Counts today for the streak, also when the app stayed open since yesterday
+  useEffect(() => {
+    let logged = '';
+    const logToday = () => {
+      if (document.visibilityState === 'hidden' || logged === localDate()) return;
+      logged = localDate();
+      logReading();
+    };
+    logToday();
+    document.addEventListener('visibilitychange', logToday);
+    return () => document.removeEventListener('visibilitychange', logToday);
+  }, []);
+
   // --- Initial Load ---
   useEffect(() => {
-    logReading(); // Register activity for streak
-
     // A pending deep link wins over the last position read
     const lastRead = parseNavKey(localStorage.getItem('last_read_chapter'));
     localStorage.removeItem('pending_nav_chapter');
     for (const target of [pendingNavRef.current, lastRead]) {
       const book = target && BIBLE.find(b => b.abbrev === target.bookAbbrev);
       if (target && book && target.chapterIndex < book.verseCounts.length) {
-        showChapter(book, target.chapterIndex, target.verse);
+        showChapter(book, target.chapterIndex, target.verse, target === pendingNavRef.current);
         return;
       }
     }
@@ -588,8 +614,8 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
       const chapter = await loadRenderedChapter(target.book, target.chapterIndex);
       if (navigation !== navigationRef.current) return;
       // Remember where the neighbouring chapter is; the layout effect keeps it there
-      const section = containerRef.current?.querySelector(`[data-key="${edge.key}"]`);
-      if (section) anchorRef.current = { key: edge.key, top: section.getBoundingClientRect().top };
+      const section = document.getElementById(`chapter-${edge.key}`);
+      if (section) anchorRef.current = { id: section.id, top: section.getBoundingClientRect().top };
       setFailedStep(null);
       setRenderedChapters(prev =>
         step > 0
@@ -642,6 +668,9 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
         if (chapterKey) {
           // Update active chapter key for header actions
           setActiveChapterKey(chapterKey);
+          rememberPlace(target.id);
+          // The first verse reopens at the top, where the chapter title shows
+          rememberPosition(verse && verse !== '1' ? `${chapterKey}-${verse}` : chapterKey);
 
           const c = renderedChapters.find(ch => ch.key === chapterKey);
           if (c) {
@@ -700,12 +729,17 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
       const savedNote = await getNote(chapter.bookAbbrev, chapter.chapterIndex);
       setActiveNoteChapter(chapter);
       setCurrentNote(savedNote);
+      setStoredNote(savedNote);
       setNoteModalOpen(true);
     } catch (error) {
       // Never open an empty editor here: saving it would replace the stored note
       console.error("Failed to load note", error);
       alert("Não foi possível carregar sua anotação. Nada foi alterado. Tente novamente.");
     }
+  };
+
+  const closeNote = () => {
+    if (confirmDiscard(currentNote !== storedNote)) setNoteModalOpen(false);
   };
 
   const handleSaveNote = async () => {
@@ -715,7 +749,7 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
         setNoteModalOpen(false);
       } catch (error) {
         console.error("Failed to save note", error);
-        alert("Erro ao salvar anotação.");
+        alert("Erro ao salvar anotação. Seu texto continua aberto; tente novamente.");
       }
     }
   };
@@ -1061,7 +1095,7 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
       {noteModalOpen && (
         <Modal
           labelledBy="note-title"
-          onClose={() => setNoteModalOpen(false)}
+          onClose={closeNote}
           overlayClassName="fixed inset-0 z-50 bg-black/50 flex flex-col justify-end sm:justify-center items-center backdrop-blur-sm animate-in fade-in duration-200"
           className="bg-white dark:bg-[#1e1e1e] w-full max-w-2xl h-[60vh] sm:h-[400px] rounded-t-3xl sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden animate-in slide-in-from-bottom duration-300"
         >
@@ -1074,7 +1108,7 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
                 <button onClick={handleSaveNote} className="text-gold dark:text-primary font-bold px-3 py-1 rounded-full hover:bg-primary/10 transition-colors">
                   Salvar
                 </button>
-                <button type="button" aria-label="Fechar" onClick={() => setNoteModalOpen(false)} className="p-2 hover:bg-gray-100 dark:hover:bg-white/5 rounded-full">
+                <button type="button" aria-label="Fechar" onClick={closeNote} className="p-2 hover:bg-gray-100 dark:hover:bg-white/5 rounded-full">
                   <span aria-hidden="true" className="material-symbols-outlined text-[#1c1a0d] dark:text-[#fcfbf8]">close</span>
                 </button>
               </div>
@@ -1084,6 +1118,7 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
                 className="w-full h-full resize-none bg-transparent border-none outline-none text-lg text-[#1c1a0d] dark:text-[#e0e0e0] placeholder-gray-400"
                 aria-label="Texto da anotação"
                 placeholder="Escreva suas reflexões sobre este capítulo..."
+                maxLength={MAX_CHAPTER_NOTE}
                 value={currentNote}
                 onChange={(e) => setCurrentNote(e.target.value)}
                 autoFocus
@@ -1096,7 +1131,7 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
       {verseNoteModalOpen && (
         <Modal
           labelledBy="verse-note-title"
-          onClose={() => setVerseNoteModalOpen(false)}
+          onClose={closeVerseNote}
           overlayClassName="fixed inset-0 z-50 bg-black/50 flex flex-col justify-end sm:justify-center items-center backdrop-blur-sm animate-in fade-in duration-200 p-4"
           className="bg-white dark:bg-[#1e1e1e] w-full max-w-lg rounded-3xl shadow-2xl flex flex-col overflow-hidden animate-in slide-in-from-bottom duration-300"
         >
@@ -1115,7 +1150,7 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
                 <button
                   type="button"
                   aria-label="Fechar"
-                  onClick={() => setVerseNoteModalOpen(false)}
+                  onClick={closeVerseNote}
                   className="p-1.5 hover:bg-gray-100 dark:hover:bg-white/5 rounded-full"
                 >
                   <span aria-hidden="true" className="material-symbols-outlined text-[#1c1a0d] dark:text-[#fcfbf8]">close</span>
@@ -1127,6 +1162,7 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
                 className="w-full h-full resize-none bg-transparent border-none outline-none text-base text-[#1c1a0d] dark:text-[#e0e0e0] placeholder-gray-400 font-sans leading-relaxed"
                 aria-label="Texto da anotação"
                 placeholder="Escreva sua anotação pessoal independente para este versículo..."
+                maxLength={MAX_VERSE_NOTE}
                 value={currentVerseNoteText}
                 onChange={(e) => setCurrentVerseNoteText(e.target.value)}
                 autoFocus
@@ -1138,18 +1174,22 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
       {/* Main Content with Infinite Scroll */}
       <main
         ref={containerRef}
+        onScroll={followScroll}
         className="flex-1 overflow-y-auto relative no-scrollbar [overflow-anchor:none]"
       >
         <h1 className="sr-only">Leitura da Bíblia</h1>
         <div ref={topSentinelRef} className="h-4 w-full" />
 
-        <div className="max-w-2xl mx-auto px-6 py-6 space-y-12">
+        <div ref={textRef} className="max-w-2xl mx-auto px-6 py-6 space-y-12">
           <LocalMarksBanner onClaimed={loadMarks} />
           {loadFailed && (
             <LoadError message="Não foi possível carregar a Bíblia. Verifique sua conexão." onRetry={() => {
               const target = failedTargetRef.current;
               if (target) showChapter(target.book, target.chapterIndex, target.verse);
             }} />
+          )}
+          {!loadFailed && renderedChapters.length === 0 && (
+            <p role="status" className="py-20 text-center text-sm">Carregando...</p>
           )}
           {failedStep === -1 && (
             <LoadError message="Não foi possível carregar o capítulo anterior." onRetry={() => extend(-1)} />

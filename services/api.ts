@@ -1,8 +1,6 @@
 import { computeStreak, localDate } from './streak';
 import { supabase } from './supabase';
 
-
-
 export class NotSignedInError extends Error {
     constructor() {
         super('Not signed in');
@@ -83,17 +81,17 @@ export interface Favorite {
 }
 
 export const getAllFavorites = async (): Promise<Favorite[]> => {
-    const { data: { session } } = await supabase.auth.getSession();
-    if (!session?.user) return [];
+    const userId = await getUserId();
+    if (!userId) return [];
+    return fetchAll<Favorite>((from, to) =>
+        supabase.from('favorites').select('*').eq('user_id', userId)
+            .order('created_at', { ascending: false }).order('id', { ascending: false }).range(from, to));
+};
 
-    const { data, error } = await supabase
-        .from('favorites')
-        .select('*')
-        .eq('user_id', session.user.id)
-        .order('created_at', { ascending: false });
-
+export const deleteFavorite = async (id: number): Promise<void> => {
+    const userId = await requireUserId();
+    const { error } = await supabase.from('favorites').delete().eq('user_id', userId).eq('id', id);
     if (error) throw error;
-    return data as Favorite[];
 };
 
 // --- NOTES ---
@@ -151,17 +149,17 @@ export const getNote = async (bookAbbrev: string, chapterIndex: number): Promise
 };
 
 export const getAllNotes = async (): Promise<Note[]> => {
-    const { data: { session } } = await supabase.auth.getSession();
-    if (!session?.user) return [];
+    const userId = await getUserId();
+    if (!userId) return [];
+    return fetchAll<Note>((from, to) =>
+        supabase.from('notes').select('*').eq('user_id', userId)
+            .order('updated_at', { ascending: false }).order('id', { ascending: false }).range(from, to));
+};
 
-    const { data, error } = await supabase
-        .from('notes')
-        .select('*')
-        .eq('user_id', session.user.id)
-        .order('updated_at', { ascending: false });
-
+export const deleteNote = async (id: number): Promise<void> => {
+    const userId = await requireUserId();
+    const { error } = await supabase.from('notes').delete().eq('user_id', userId).eq('id', id);
     if (error) throw error;
-    return data as Note[];
 };
 
 // --- CHAT ---

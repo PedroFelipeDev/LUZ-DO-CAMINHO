@@ -297,3 +297,133 @@ All evidence comes from isolated environments with synthetic data. "Migration 00
 - **Solution:** Consistent line endings; dependencies reinstalled for this Mac.
 - **Tests and results:** Types, tests and build pass in the project folder.
 - **Remaining limitations:** None known.
+
+# Second audit
+
+Date: 2026-12-30. Branch: `fix/second-audit`, from `main` at `29903da`. 13 VALIDATED, 1 FIXED (LDC-042).
+
+## LDC-033 - Adding browser notes to the account deletes a note
+
+- **Severity:** HIGH
+- **Status:** VALIDATED
+- **Files:** `services/verseMarks.ts`
+- **Solution:** When the verse already has a note in the account, both texts are kept, the account's first.
+- **Tests and results:** `api.test.ts`; fails on the old code.
+- **Remaining limitations:** Notes already lost this way cannot be recovered.
+
+## LDC-034 - Closing the note editor discards unsaved text
+
+- **Severity:** MEDIUM
+- **Status:** VALIDATED
+- **Files:** `components/ReadingView.tsx`, `components/JournalView.tsx`
+- **Solution:** Closing, Escape and clicking outside ask first when the text changed. Length limits were added.
+- **Tests and results:** `second-audit.test.tsx`; browser.
+- **Remaining limitations:** None known.
+
+## LDC-035 - The e-mail being typed in the profile is erased when the session renews
+
+- **Severity:** MEDIUM
+- **Status:** VALIDATED
+- **Files:** `components/ProfileView.tsx`
+- **Solution:** The form resets only when the stored values change.
+- **Tests and results:** `second-audit.test.tsx`.
+- **Remaining limitations:** None known.
+
+## LDC-036 - Sign-in messages appear in English or mislead
+
+- **Severity:** MEDIUM
+- **Status:** VALIDATED
+- **Files:** `services/authErrors.ts`, `components/AuthView.tsx`, `components/NewPasswordView.tsx`, `components/ProfileView.tsx`
+- **Solution:** Portuguese messages. Sign-up with an existing address no longer promises an e-mail that never arrives.
+- **Tests and results:** `second-audit.test.tsx`.
+- **Remaining limitations:** Unknown errors use a general message.
+
+## LDC-037 - The icon font downloads every icon
+
+- **Severity:** MEDIUM
+- **Status:** VALIDATED
+- **Files:** `index.html`
+- **Solution:** Only the icons in use are requested: 14 KB instead of 1,147 KB.
+- **Tests and results:** `icons.test.ts` fails when a used icon is not listed; browser.
+- **Remaining limitations:** New icons must be added to the list.
+
+## LDC-038 - The theme is applied only by the reading screen
+
+- **Severity:** LOW
+- **Status:** VALIDATED
+- **Files:** `services/theme.ts`, `index.tsx`
+- **Solution:** Applied before the first screen is drawn.
+- **Tests and results:** `second-audit.test.tsx`.
+- **Remaining limitations:** None known.
+
+## LDC-039 - Text size and reading position are lost when changing tab
+
+- **Severity:** LOW
+- **Status:** VALIDATED
+- **Files:** `components/ReadingView.tsx`
+- **Solution:** Both are saved on the device, the position by verse.
+- **Tests and results:** `second-audit.test.tsx`; browser: Psalm 119:95 kept over tab changes and reloads.
+- **Remaining limitations:** None known.
+
+## LDC-040 - Signed-out readers are told their diary is empty
+
+- **Severity:** MEDIUM
+- **Status:** VALIDATED
+- **Files:** `components/JournalView.tsx`
+- **Solution:** The screen invites them to sign in.
+- **Tests and results:** `second-audit.test.tsx`; browser.
+- **Remaining limitations:** None known.
+
+## LDC-041 - The chat pulls the reader down while a reply arrives
+
+- **Severity:** LOW
+- **Status:** VALIDATED
+- **Files:** `components/ChatView.tsx`
+- **Solution:** It follows the reply only when the reader is at the end. A new conversation waits for the history.
+- **Tests and results:** `second-audit.test.tsx`; browser.
+- **Remaining limitations:** None known.
+
+## LDC-042 - The database grants more access than the app needs
+
+- **Severity:** LOW
+- **Status:** FIXED
+- **Files:** `supabase/migrations/20261230000100_tighten_access.sql`
+- **Solution:** Unneeded privileges, a duplicate policy and four redundant indexes removed; policies read the user once per query.
+- **Tests and results:** `migrations.test.ts`, run twice on Postgres.
+- **Remaining limitations:** **Not applied to production.** Row level security already protects the data there. The migration works with the old and the new code.
+
+## LDC-043 - Journal: items missing, badly shown or impossible to remove
+
+- **Severity:** LOW
+- **Status:** VALIDATED
+- **Files:** `components/JournalView.tsx`, `components/Markdown.tsx`, `services/api.ts`
+- **Solution:** Lists go past 1,000 items, line breaks and formatting are shown, and saved items can be removed after confirmation.
+- **Tests and results:** `api.test.ts`, `second-audit.test.tsx`; browser.
+- **Remaining limitations:** None known.
+
+## LDC-044 - The streak misses a day when the app stays open
+
+- **Severity:** LOW
+- **Status:** VALIDATED
+- **Files:** `components/ReadingView.tsx`
+- **Solution:** The day is recorded when the app is shown again.
+- **Tests and results:** `second-audit.test.tsx`.
+- **Remaining limitations:** None known.
+
+## LDC-045 - The assistant's picture loads from another site
+
+- **Severity:** LOW
+- **Status:** VALIDATED
+- **Files:** `public/ai-avatar.png`, `components/ChatView.tsx`
+- **Solution:** Served by the app: 11 KB instead of 234 KB.
+- **Tests and results:** Browser.
+- **Remaining limitations:** None known.
+
+## LDC-046 - Turning the phone or changing the text size loses the place
+
+- **Severity:** MEDIUM
+- **Status:** VALIDATED
+- **Files:** `components/ReadingView.tsx`, `components/VerseParagraph.tsx`
+- **Solution:** The verse being read stays in place whenever the text is laid out again, including when the font arrives late.
+- **Tests and results:** Browser: 390, 844x390 and 390 px, three text sizes and three reloads, verse 95 kept; no jump over 0.5 px across six chapter insertions.
+- **Remaining limitations:** No automated test: the test environment has no layout.
