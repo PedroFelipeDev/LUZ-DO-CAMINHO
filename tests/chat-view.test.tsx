@@ -60,12 +60,19 @@ describe('ChatView', () => {
     await waitFor(() => expect(db.rows('chat_messages')).toHaveLength(2));
   });
 
-  it('explains the daily limit', async () => {
+  it.each([
+    ['the daily limit', () => Response.json({ error: 'daily_limit' }, { status: 429 }), 'limite de perguntas de hoje'],
+    ['the limit per minute', () => Response.json({ error: 'slow_down' }, { status: 429 }), 'Aguarde um minuto'],
+    ['the limit of the app', () => Response.json({ error: 'app_limit' }, { status: 503 }), 'limite de uso de hoje'],
+    ['a blocked question', () => new Response('data: {"promptFeedback":{"blockReason":"SAFETY"}}\n\n'), '188'],
+    ['a blocked reply', () => new Response(event('começo', 'SAFETY')), '188'],
+  ])('explains %s', async (_, reply, message) => {
     signInAs(USER_A);
-    chatReplies = [new Response('{}', { status: 429 })];
+    chatReplies = [reply()];
     await openChat();
     await type('oi');
-    expect((await screen.findByRole('alert')).textContent).toContain('limite');
+    expect((await screen.findByRole('alert')).textContent).toContain(message);
+    expect(db.rows('chat_messages')).toEqual([]);
   });
 
   it('asks signed-out visitors to sign in (LDC-001)', async () => {

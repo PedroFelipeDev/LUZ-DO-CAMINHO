@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
+import ConsentFields from './ConsentFields';
 import { PrivacyDialog } from './InfoDialogs';
 import { authErrorMessage } from '../services/authErrors';
-import { isLeakedPassword, LEAKED_PASSWORD_MESSAGE } from '../services/passwordCheck';
+import { PRIVACY_VERSION } from '../services/consent';
+import { isLeakedPassword, LEAKED_PASSWORD_MESSAGE, MIN_PASSWORD_LENGTH } from '../services/passwordCheck';
 import { authLink, supabase } from '../services/supabase';
 
 const AuthView: React.FC = () => {
@@ -9,7 +11,6 @@ const AuthView: React.FC = () => {
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [fullName, setFullName] = useState('');
-    const [accepted, setAccepted] = useState(false);
     const [isLoading, setIsLoading] = useState(false);
     const [errorMessage, setErrorMessage] = useState<string | null>(
         authLink.failed ? 'O link expirou ou já foi usado. Peça um novo.' : null
@@ -30,8 +31,8 @@ const AuthView: React.FC = () => {
             return;
         }
 
-        if (password.length < 6) {
-            setErrorMessage("A senha deve ter no mínimo 6 caracteres.");
+        if (isSignUp && password.length < MIN_PASSWORD_LENGTH) {
+            setErrorMessage(`A senha deve ter no mínimo ${MIN_PASSWORD_LENGTH} caracteres.`);
             setIsLoading(false);
             return;
         }
@@ -55,6 +56,8 @@ const AuthView: React.FC = () => {
                     options: {
                         data: {
                             full_name: fullName.trim(),
+                            // Becomes a dated record at the first sign-in (services/consent.ts)
+                            privacy_version: PRIVACY_VERSION,
                         }
                     }
                 });
@@ -239,18 +242,7 @@ const AuthView: React.FC = () => {
                         </button>
                     )}
 
-                    {isSignUp && (
-                        <label className="flex min-h-11 items-start gap-3 text-xs leading-relaxed text-gray-700 dark:text-gray-300">
-                            <input
-                                type="checkbox"
-                                checked={accepted}
-                                onChange={(e) => setAccepted(e.target.checked)}
-                                required
-                                className="mt-0.5 size-5 shrink-0 accent-[#8a7300] dark:accent-primary"
-                            />
-                            <span>Li o aviso de privacidade e autorizo guardar minhas anotações e conversas, que podem revelar minha fé.</span>
-                        </label>
-                    )}
+                    {isSignUp && <ConsentFields />}
 
                     {/* Action Button */}
                     <button
@@ -284,8 +276,9 @@ const AuthView: React.FC = () => {
                         Como cuidamos dos seus dados
                     </button>
                 </p>
-                {privacyOpen && <PrivacyDialog onClose={() => setPrivacyOpen(false)} />}
             </div>
+            {/* Outside the container above: its z-10 would keep the dialog under the bottom navigation */}
+            {privacyOpen && <PrivacyDialog onClose={() => setPrivacyOpen(false)} />}
         </main>
     );
 };

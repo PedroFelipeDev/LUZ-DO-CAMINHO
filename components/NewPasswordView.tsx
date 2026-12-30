@@ -1,9 +1,7 @@
 import React, { useState } from 'react';
 import { authErrorMessage } from '../services/authErrors';
-import { isLeakedPassword, LEAKED_PASSWORD_MESSAGE } from '../services/passwordCheck';
+import { isLeakedPassword, LEAKED_PASSWORD_MESSAGE, MIN_PASSWORD_LENGTH } from '../services/passwordCheck';
 import { supabase } from '../services/supabase';
-
-const MIN_LENGTH = 6;
 
 /** Shown after the user opens the recovery link sent by e-mail. */
 const NewPasswordView: React.FC<{ onDone: () => void }> = ({ onDone }) => {
@@ -14,7 +12,7 @@ const NewPasswordView: React.FC<{ onDone: () => void }> = ({ onDone }) => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (password.length < MIN_LENGTH) return setError(`A senha deve ter no mínimo ${MIN_LENGTH} caracteres.`);
+    if (password.length < MIN_PASSWORD_LENGTH) return setError(`A senha deve ter no mínimo ${MIN_PASSWORD_LENGTH} caracteres.`);
     if (password !== confirmation) return setError('As senhas não são iguais.');
     setBusy(true);
     setError(null);

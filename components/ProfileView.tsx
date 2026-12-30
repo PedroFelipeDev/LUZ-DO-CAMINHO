@@ -6,7 +6,7 @@ import { authErrorMessage } from '../services/authErrors';
 import { prefersDark, saveTheme } from '../services/theme';
 import AuthView from './AuthView';
 import DataSettings from './DataSettings';
-import { isLeakedPassword, LEAKED_PASSWORD_MESSAGE } from '../services/passwordCheck';
+import { isLeakedPassword, LEAKED_PASSWORD_MESSAGE, MIN_PASSWORD_LENGTH } from '../services/passwordCheck';
 import { HelpDialog, PrivacyDialog } from './InfoDialogs';
 import Modal from './Modal';
 
@@ -395,12 +395,12 @@ const ProfileView: React.FC = () => {
                                         autoComplete="new-password"
                                         value={passwordInput}
                                         onChange={(e) => setPasswordInput(e.target.value)}
-                                        placeholder="Digite nova senha..."
+                                        placeholder={`Mínimo de ${MIN_PASSWORD_LENGTH} caracteres`}
                                         className="flex-1 text-xs bg-gray-50 dark:bg-black/10 border border-gray-200 dark:border-white/10 p-2.5 rounded-xl text-[#1c1a0d] dark:text-white placeholder-gray-500 dark:placeholder-gray-400 focus:outline-none focus:border-primary"
                                     />
                                     <button
                                         onClick={handleUpdatePassword}
-                                        disabled={updatingPassword || passwordInput.length < 6}
+                                        disabled={updatingPassword || passwordInput.length < MIN_PASSWORD_LENGTH}
                                         className="bg-[#1c1a0d] dark:bg-white text-white dark:text-[#1c1a0d] font-bold text-xs px-3.5 rounded-xl hover:opacity-90 transition-all active:scale-95 disabled:opacity-40"
                                     >
                                         {updatingPassword ? "..." : "Alterar"}

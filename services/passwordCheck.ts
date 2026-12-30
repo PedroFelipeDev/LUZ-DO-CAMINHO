@@ -1,5 +1,8 @@
 const RANGE_URL = 'https://api.pwnedpasswords.com/range/';
 
+/** For new passwords; older ones keep working. */
+export const MIN_PASSWORD_LENGTH = 8;
+
 export const LEAKED_PASSWORD_MESSAGE = 'Esta senha já apareceu em vazamentos de outros sites. Escolha outra.';
 
 /**

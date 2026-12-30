@@ -174,3 +174,34 @@ Not tested: physical phones, Safari, Firefox, screen readers, real recovery e-ma
 - E-mails use the shared Supabase sender, which has low limits. An own sender needs an account in an e-mail service.
 - The NVI text remains in the history of the public repository.
 - A question counts towards the daily limit even if Gemini fails, and the limit resets at midnight UTC. Kept as is.
+
+# Security and privacy audit
+
+Date: 2026-12-30. Branch: `fix/security-audit`. Baseline: `main` at `dcdbff0`.
+
+**Verdict: APPROVED WITH CONDITIONS.** 6 findings (2 high, 2 medium, 2 low), all corrected in the code. The branch is not published and migration `20261230000200_usage_limits_and_consent.sql` is not applied to production; it must be applied before publishing.
+
+| Finding | Severity | Status | Title |
+|---|---|---|---|
+| LDC-047 | HIGH | FIXED | The AI endpoint can be used to run up costs |
+| LDC-048 | MEDIUM | FIXED | One account can fill the database and the photo storage |
+| LDC-049 | HIGH | FIXED | Consent is not recorded and the privacy notice is incomplete |
+| LDC-050 | LOW | FIXED | New database tables are open by default |
+| LDC-051 | MEDIUM | VALIDATED | The bottom navigation hides the contact address in the privacy notice |
+| LDC-052 | LOW | FIXED | New passwords can have six characters |
+
+| Check | Result |
+|---|---|
+| Type check, 134 tests, build | PASS |
+| `npm audit`, secrets in the Git history and in the build | None found |
+| Production, read only: methods, fake token, hidden files, visitor access to every personal table | All refused |
+| Production, read only: row level security, functions, storage policies | As intended |
+| Privacy notice, sign-up and consent at 390x844 | PASS, browser with a synthetic backend |
+
+Not tested: real Gemini with the new limits, the new browser policy on Vercel, the migration on the real database.
+
+## Depends on the owner
+
+- Gemini billing must be active: on unpaid quota Google may use and read the conversations.
+- `CONTACT_NAME` in Vercel; minimum password length and CAPTCHA in Supabase; Dependabot and protection of `main` in GitHub.
+- Contracts with ANPD clauses and legal review: see `docs/PRIVACY_OPERATIONS.md`.

@@ -2,7 +2,11 @@ import { fetchAll, requireUserId } from './api';
 import { removeStoredAvatars } from './avatar';
 import { supabase } from './supabase';
 
-const PERSONAL_TABLES = ['favorites', 'notes', 'verse_notes', 'highlights', 'saved_replies', 'chat_messages', 'reading_logs'];
+/** Each table with the column that gives its rows a fixed order. */
+const PERSONAL_TABLES = [
+  ['favorites', 'id'], ['notes', 'id'], ['verse_notes', 'id'], ['highlights', 'id'], ['saved_replies', 'id'],
+  ['chat_messages', 'id'], ['reading_logs', 'id'], ['ai_usage', 'usage_date'], ['privacy_consents', 'version'],
+] as const;
 
 /** Everything the app stores about the signed-in user, ready to be saved as a file. */
 export const exportMyData = async (): Promise<Record<string, unknown>> => {
@@ -10,15 +14,15 @@ export const exportMyData = async (): Promise<Record<string, unknown>> => {
   const { data, error } = await supabase.auth.getUser();
   if (error) throw error;
   const tables = await Promise.all(
-    PERSONAL_TABLES.map((table) =>
+    PERSONAL_TABLES.map(([table, order]) =>
       fetchAll<Record<string, unknown>>((from, to) =>
-        supabase.from(table).select('*').eq('user_id', userId).order('id').range(from, to)),
+        supabase.from(table).select('*').eq('user_id', userId).order(order).range(from, to)),
     ),
   );
   return {
     exported_at: new Date().toISOString(),
     account: { email: data.user.email, created_at: data.user.created_at, ...data.user.user_metadata },
-    ...Object.fromEntries(PERSONAL_TABLES.map((table, i) => [table, tables[i]])),
+    ...Object.fromEntries(PERSONAL_TABLES.map(([table], i) => [table, tables[i]])),
   };
 };
 

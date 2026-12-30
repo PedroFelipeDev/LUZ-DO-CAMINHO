@@ -15,6 +15,9 @@ const WELCOME: Message = {
 const ERROR_TEXT: Record<ChatErrorCode, string> = {
   sign_in_required: 'Entre na sua conta para conversar.',
   daily_limit: 'Você atingiu o limite de perguntas de hoje. Volte amanhã.',
+  slow_down: 'Muitas perguntas em pouco tempo. Aguarde um minuto e tente novamente.',
+  app_limit: 'A Bíblia AI atingiu o limite de uso de hoje. Volte amanhã.',
+  blocked: 'Não consigo responder a esta mensagem. Se você está passando por um momento difícil, ligue para o CVV no 188: é gratuito e atende 24 horas.',
   unavailable: 'Não foi possível conectar. Tente novamente.',
   interrupted: 'A resposta foi interrompida. Tente novamente.'
 };
@@ -309,7 +312,7 @@ const ChatView: React.FC<ChatViewProps> = ({ onNavigate }) => {
           </div>
         </div>
         <p className="px-4 pb-2 text-center text-[11px] leading-snug text-gray-600 dark:text-gray-400 short:hidden">
-          Respostas geradas por IA (Google Gemini) podem conter erros. Evite enviar dados pessoais.{' '}
+          Respostas geradas por IA (Google Gemini) podem conter erros e não substituem ajuda profissional. Evite enviar dados pessoais.{' '}
           <button type="button" onClick={() => setPrivacyOpen(true)} className="min-h-6 font-bold underline">Privacidade</button>
         </p>
         {privacyOpen && <PrivacyDialog onClose={() => setPrivacyOpen(false)} />}

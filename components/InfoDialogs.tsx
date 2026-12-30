@@ -1,7 +1,9 @@
 import React from 'react';
+import { PRIVACY_VERSION } from '../services/consent';
 import Modal from './Modal';
 
-/** Optional public address for privacy requests, set by the owner of the site. */
+/** Who answers for the data, and where to write to them. Public; set by the owner of the site. */
+const CONTACT_NAME = import.meta.env.CONTACT_NAME as string | undefined;
 const CONTACT_EMAIL = import.meta.env.CONTACT_EMAIL as string | undefined;
 
 interface SheetProps {
@@ -72,34 +74,59 @@ export const HelpDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => (
 
 export const PrivacyDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => (
   <Sheet title="Privacidade" onClose={onClose}>
+    <p>Versão de {PRIVACY_VERSION.split('-').reverse().join('/')}.</p>
+    {(CONTACT_NAME || CONTACT_EMAIL) && (
+      <section>
+        <h3>Quem é responsável</h3>
+        <p>
+          {CONTACT_NAME && <>{CONTACT_NAME} é responsável pelos seus dados no Luz do Caminho. </>}
+          {CONTACT_EMAIL && <>Dúvidas ou pedidos sobre seus dados: <a href={`mailto:${CONTACT_EMAIL}`} className="underline">{CONTACT_EMAIL}</a>.</>}
+        </p>
+      </section>
+    )}
     <section>
       <h3>O que guardamos</h3>
-      <p>Seu nome, e-mail e foto (se você enviar uma), suas anotações, destaques, itens salvos, conversas com a Bíblia AI, quantas perguntas fez por dia e os dias em que você leu. Esse conteúdo pode revelar sua fé, por isso só você tem acesso a ele pelo aplicativo.</p>
-    </section>
-    <section>
-      <h3>Onde fica</h3>
-      <p>Os dados ficam na sua conta, no serviço Supabase. A foto de perfil fica em um endereço público, difícil de adivinhar. Neste aparelho guardamos o tema, o tamanho do texto, o último trecho lido e a sua sessão.</p>
-      <p>O site é hospedado na Vercel, e as letras e os ícones vêm do Google Fonts. Como em qualquer site, esses serviços recebem o endereço IP do seu aparelho.</p>
-    </section>
-    <section>
-      <h3>Bíblia AI</h3>
-      <p>Sua pergunta e as mensagens recentes da conversa são enviadas ao Google Gemini para gerar a resposta. Não enviamos seu nome nem seu e-mail. Evite escrever dados pessoais, seus ou de outras pessoas.</p>
+      <p>Seu nome, e-mail e foto (se você enviar uma), suas anotações, destaques, itens salvos, conversas com a Bíblia AI, quantas perguntas fez por dia, os dias em que você leu e a data em que aceitou este aviso.</p>
+      <p>Esse conteúdo pode revelar sua fé, que a lei trata como dado sensível. Outros usuários não têm acesso a ele. Quem administra o aplicativo só consulta o banco de dados quando é preciso para manutenção, segurança ou para atender a um pedido seu.</p>
     </section>
     <section>
       <h3>Por que usamos</h3>
-      <p>Usamos esses dados só para o aplicativo funcionar, com a autorização que você dá ao criar a conta. Não vendemos dados nem mostramos anúncios. Supabase, Vercel e Google podem guardar ou processar dados fora do Brasil.</p>
-      <p>Ao criar ou trocar a senha, verificamos se ela já vazou em outros sites, pelo serviço Have I Been Pwned. A senha não é enviada, só um pedaço de um código gerado a partir dela.</p>
+      <p>Usamos esses dados só para o aplicativo funcionar, com o consentimento que você dá ao criar a conta (artigos 7º, I, e 11, I, da Lei Geral de Proteção de Dados). Os limites de uso e os registros técnicos servem para evitar abusos e fraudes. Não vendemos dados, não mostramos anúncios e não traçamos perfis.</p>
+      <p>Sem conta, você lê a Bíblia normalmente e nenhuma anotação ou conversa é guardada por nós.</p>
+    </section>
+    <section>
+      <h3>Bíblia AI</h3>
+      <p>Sua pergunta e as mensagens recentes da conversa são enviadas ao Google Gemini, uma inteligência artificial, para gerar a resposta. Não enviamos seu nome nem seu e-mail. O Google pode guardar esse conteúdo por algum tempo, segundo os termos dele. Evite escrever dados pessoais, seus ou de outras pessoas.</p>
+      <p>As respostas podem conter erros e não substituem médicos, psicólogos ou outros profissionais. Em uma crise, ligue para o CVV no 188: é gratuito e atende 24 horas.</p>
+    </section>
+    <section>
+      <h3>Quem recebe e em que país</h3>
+      <p>Contratamos serviços que tratam dados fora do Brasil, principalmente nos Estados Unidos, enquanto sua conta existir:</p>
+      <ul className="list-disc space-y-1 pl-5">
+        <li>Supabase: contas, banco de dados e fotos.</li>
+        <li>Vercel: hospedagem do site e passagem das perguntas para a IA.</li>
+        <li>Google: respostas da Bíblia AI, letras e ícones.</li>
+        <li>Resend: envio dos e-mails da conta.</li>
+        <li>Have I Been Pwned: ao criar ou trocar a senha, recebe só um pedaço de um código gerado a partir dela, para saber se ela já vazou. A senha não é enviada.</li>
+      </ul>
+      <p>Como em qualquer site, eles podem receber o endereço IP do seu aparelho. Você pode nos pedir informações sobre os contratos que protegem essas transferências.</p>
+    </section>
+    <section>
+      <h3>Como protegemos</h3>
+      <p>A conexão é criptografada, cada conta só alcança os próprios dados e há limites contra uso abusivo. A foto de perfil fica em um endereço público, difícil de adivinhar. Neste aparelho guardamos o tema, o tamanho do texto, o último trecho lido e a sua sessão. Se um incidente puder causar risco ou dano relevante a você, avisaremos você e a Autoridade Nacional de Proteção de Dados (ANPD).</p>
     </section>
     <section>
       <h3>Por quanto tempo</h3>
-      <p>Enquanto sua conta existir. Ao excluir a conta, os dados saem do aplicativo na hora. Cópias de segurança e registros dos serviços podem durar mais algum tempo.</p>
+      <p>Enquanto sua conta existir. A contagem de perguntas por dia é apagada depois de cerca de 30 dias. Ao excluir a conta, os dados saem do aplicativo na hora. Cópias de segurança e registros dos serviços podem durar mais algum tempo.</p>
     </section>
     <section>
-      <h3>Suas escolhas</h3>
-      <p>Em Perfil, Configurações, você pode alterar seu e-mail, baixar uma cópia dos seus dados ou excluir sua conta com tudo o que está nela, o que também retira sua autorização.</p>
-      {CONTACT_EMAIL && (
-        <p>Dúvidas ou pedidos sobre seus dados: <a href={`mailto:${CONTACT_EMAIL}`} className="underline">{CONTACT_EMAIL}</a>.</p>
-      )}
+      <h3>Idade</h3>
+      <p>A conta e a Bíblia AI são para maiores de 18 anos. A leitura é livre. Se uma pessoa mais nova tiver criado uma conta, escreva para nós e ela será excluída.</p>
+    </section>
+    <section>
+      <h3>Seus direitos</h3>
+      <p>Em Perfil, Configurações, você pode alterar seu e-mail, baixar uma cópia dos seus dados ou excluir sua conta com tudo o que está nela, o que também retira seu consentimento.</p>
+      <p>Você também pode pedir confirmação, acesso, correção, bloqueio ou eliminação dos dados e informações sobre com quem eles são compartilhados, sem custo. Se não ficar satisfeito com a resposta, pode reclamar à ANPD, em gov.br/anpd.</p>
     </section>
   </Sheet>
 );
