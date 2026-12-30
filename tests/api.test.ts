@@ -77,7 +77,7 @@ describe('favourites saved with the old names of Job and Acts (LDC-011)', () => 
   it('are recognised and can be removed', async () => {
     db.seed('favorites', [{ user_id: USER_A, verse_ref: 'atos 2', text: 'x' }]);
     expect(await api.getFavoriteRefs()).toEqual(new Set(['Atos 2']));
-    expect(await api.toggleFavorite('Atos 2', 'x')).toBe('removed');
+    expect(await api.toggleFavorite('Atos 2')).toBe('removed');
     expect(db.rows('favorites')).toEqual([]);
   });
 });
@@ -170,15 +170,15 @@ describe('journal lists (LDC-043)', () => {
 
 describe('honest results (LDC-013, LDC-014)', () => {
   it('says whether a favourite was added or removed', async () => {
-    expect(await api.toggleFavorite('João 3', 'x')).toBe('added');
-    expect(await api.toggleFavorite('João 3', 'x')).toBe('removed');
+    expect(await api.toggleFavorite('João 3')).toBe('added');
+    expect(await api.toggleFavorite('João 3')).toBe('removed');
   });
 
   it('rejects writes when signed out', async () => {
     localStorage.clear();
     vi.resetModules();
     api = await import('../services/api');
-    await expect(api.toggleFavorite('João 3', 'x')).rejects.toBeInstanceOf(api.NotSignedInError);
+    await expect(api.toggleFavorite('João 3')).rejects.toBeInstanceOf(api.NotSignedInError);
     await expect(api.saveNote('jo', 2, 'x')).rejects.toBeInstanceOf(api.NotSignedInError);
   });
 

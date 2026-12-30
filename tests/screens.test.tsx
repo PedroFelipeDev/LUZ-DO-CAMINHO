@@ -1,10 +1,8 @@
-import { readFileSync } from 'node:fs';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { syntheticChapters } from './support/bibleChapters';
 import { FakeSupabase, signInAs, USER_A } from './support/fakeSupabase';
-
-const text = (file: string) => JSON.parse(readFileSync(`public/bible/blivre/${file}.json`, 'utf8'));
 
 let db: FakeSupabase;
 
@@ -15,7 +13,7 @@ const load = async <T,>(path: () => Promise<T>): Promise<T> => {
 
 beforeEach(() => {
   db = new FakeSupabase();
-  db.files = { '/bible/blivre/gn.json': text('gn'), '/bible/blivre/jo.json': text('jo') };
+  db.files = syntheticChapters('gn', 'jo');
   vi.stubGlobal('fetch', db.fetch);
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
@@ -39,7 +37,7 @@ describe('ReadingView', () => {
   });
 
   it('offers a retry when the Bible cannot be loaded (LDC-014)', async () => {
-    db.faults = [{ path: '/bible/', status: 500 }];
+    db.faults = [{ path: '/api/bible', status: 503 }];
     const { default: ReadingView } = await load(() => import('../components/ReadingView'));
     render(<ReadingView />);
     const retry = await screen.findByRole('button', { name: 'Tentar novamente' });

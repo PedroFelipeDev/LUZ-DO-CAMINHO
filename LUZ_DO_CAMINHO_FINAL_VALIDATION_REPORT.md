@@ -164,12 +164,13 @@ Not tested: physical phones, Safari, Firefox, screen readers, real recovery e-ma
 
 ## Follow-up on the same day
 
-- LDC-009: the NVI text was replaced by the Bíblia Livre (CC BY 3.0 Brazil), with credit.
+- LDC-009: the stored NVI text was removed. The NVI now comes from YouVersion under Biblica's licence; see the tracker.
 - Leaked passwords are refused at sign-up and when changing the password; sign-up asks for consent; the privacy notice is more complete.
-- 107 automated tests pass.
+- 126 automated tests pass.
 
 ## Still open
 
+- `YOUVERSION_APP_KEY` must be set in Vercel before publishing, or no chapter will load.
 - Contact address: set `VITE_CONTACT_EMAIL` in Vercel. The notice still deserves a legal review.
 - E-mails use the shared Supabase sender, which has low limits. An own sender needs an account in an e-mail service.
 - The NVI text remains in the history of the public repository.

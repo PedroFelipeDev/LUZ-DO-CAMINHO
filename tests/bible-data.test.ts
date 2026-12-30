@@ -1,31 +1,21 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import index from '../services/bibleIndex.json';
 import { adjacentChapter, BIBLE } from '../services/bibleService';
 
-const books = index.map((b) => ({
-  ...b,
-  chapters: JSON.parse(readFileSync(`public/bible/blivre/${b.file}.json`, 'utf8')) as string[][],
-}));
-
-describe('Bible data', () => {
-  it('has 66 uniquely identified books and 1,189 chapters', () => {
-    expect(books).toHaveLength(66);
-    expect(new Set(books.map((b) => b.abbrev)).size).toBe(66);
-    expect(new Set(books.map((b) => b.file)).size).toBe(66);
-    expect(books.reduce((n, b) => n + b.chapters.length, 0)).toBe(1189);
-  });
-
-  it('has no empty chapter or verse', () => {
-    const empty = books.flatMap((b) =>
-      b.chapters.flatMap((c, i) => (c.length === 0 || c.some((v) => !v.trim()) ? [`${b.abbrev} ${i + 1}`] : [])),
-    );
-    expect(empty).toEqual([]);
-  });
-
-  it('has an index that matches the text', () => {
-    expect(books.map((b) => b.chapters.map((c) => c.length))).toEqual(books.map((b) => b.verseCounts));
+describe('Bible index', () => {
+  it('has 66 uniquely identified books, 1,189 chapters and the 31,105 verse numbers of the NVI', () => {
+    expect(index).toHaveLength(66);
+    expect(new Set(index.map((b) => b.abbrev)).size).toBe(66);
+    expect(new Set(index.map((b) => b.usfm)).size).toBe(66);
+    expect(index.flatMap((b) => b.verseCounts)).toHaveLength(1189);
+    expect(index.flatMap((b) => b.verseCounts).reduce((a, b) => a + b, 0)).toBe(31105);
+    expect(index.filter((b) => !/^[A-Z1-3][A-Z]{2}$/.test(b.usfm))).toEqual([]);
     expect(BIBLE.filter((b) => b.name === b.abbrev)).toEqual([]);
+  });
+
+  it('keeps no copy of the Bible text in the published files (LDC-009)', () => {
+    expect(readdirSync('public', { recursive: true }).filter((f) => String(f).endsWith('.json'))).toEqual([]);
   });
 
   it('walks every chapter in both directions (LDC-021)', () => {
@@ -39,16 +29,5 @@ describe('Bible data', () => {
     }
     expect([steps, at.book.abbrev]).toEqual([1189, 'ap']);
     expect(adjacentChapter('gn', 0, -1)).toBeNull();
-  });
-
-  it('is the licensed text, with its credit and no leftovers (LDC-009)', () => {
-    const verse = (abbrev: string, c: number, v: number) => books.find((b) => b.abbrev === abbrev)!.chapters[c - 1][v - 1];
-    expect(verse('jo', 3, 16)).toBe(
-      'Porque Deus amou ao mundo de tal maneira, que deu o seu Filho unigênito; para que todo aquele que nele crê não pereça, mas tenha a vida eterna.',
-    );
-    expect(verse('mc', 5, 19)).toMatch(/^Jesus se recusou/);
-    expect(readFileSync('public/bible/blivre/LICENCA.txt', 'utf8')).toContain('Creative Commons Atribuição 3.0 Brasil');
-    const odd = books.flatMap((b) => b.chapters.flat().filter((v) => /[`<>\\]|\s\s| [,.;:?!\]]|^—$/.test(v)));
-    expect(odd).toEqual([]);
   });
 });

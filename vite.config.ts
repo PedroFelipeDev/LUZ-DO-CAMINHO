@@ -1,20 +1,24 @@
 import { defineConfig, loadEnv, Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 
-/** Serves api/chat.ts during `npm run dev`; in production Vercel runs it. */
+/** Serves the functions in api/ during `npm run dev`; in production Vercel runs them. */
 const devApi = (): Plugin => ({
   name: 'dev-api',
   configureServer(server) {
-    server.middlewares.use('/api/chat', async (req, res) => {
+    server.middlewares.use('/api', async (req, res, next) => {
+      const url = new URL(req.url ?? '/', 'http://localhost');
+      const name = url.pathname.match(/^\/(chat|bible)$/)?.[1];
+      if (!name) return next();
       try {
         const chunks: Buffer[] = [];
         for await (const chunk of req) chunks.push(chunk as Buffer);
-        const { POST } = await server.ssrLoadModule('/api/chat.ts');
-        const response: Response = req.method === 'POST'
-          ? await POST(new Request('http://localhost/api/chat', {
-              method: 'POST',
+        const method = req.method ?? 'GET';
+        const handler = (await server.ssrLoadModule(`/api/${name}.ts`))[method];
+        const response: Response = handler
+          ? await handler(new Request(`http://localhost/api/${name}${url.search}`, {
+              method,
               headers: { authorization: req.headers.authorization ?? '' },
-              body: Buffer.concat(chunks),
+              ...(method === 'GET' ? {} : { body: Buffer.concat(chunks) }),
             }))
           : new Response(null, { status: 405 });
         res.writeHead(response.status, Object.fromEntries(response.headers));

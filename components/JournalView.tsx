@@ -414,9 +414,11 @@ const JournalView: React.FC<JournalViewProps> = ({ onNavigate }) => {
                           arrow_forward
                         </span>
                       </div>
-                      <p className="text-gray-600 dark:text-gray-300 text-sm leading-relaxed line-clamp-2 italic bg-gray-50/50 dark:bg-black/10 p-3 rounded-xl border border-gray-100/50 dark:border-white/5 font-sans">
-                        "{fav.text}"
-                      </p>
+                      {fav.text && (
+                        <p className="text-gray-600 dark:text-gray-300 text-sm leading-relaxed line-clamp-2 italic bg-gray-50/50 dark:bg-black/10 p-3 rounded-xl border border-gray-100/50 dark:border-white/5 font-sans">
+                          "{fav.text}"
+                        </p>
+                      )}
                       {/* Above the link that covers the card */}
                       <button
                         type="button"

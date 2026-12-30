@@ -54,11 +54,10 @@ export const HelpDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => (
     <section>
       <h3>Texto bíblico</h3>
       <p>
-        Bíblia Livre (BLIVRE), edição Textus Receptus, fevereiro de 2018. Copyright © Diego Santos, Mario Sérgio e Marco Teles,{' '}
-        <a href="https://sites.google.com/site/biblialivre/" target="_blank" rel="noopener noreferrer" className="underline">site do projeto</a>. Licença{' '}
-        <a href="https://creativecommons.org/licenses/by/3.0/br/" target="_blank" rel="noopener noreferrer" className="underline">Creative Commons Atribuição 3.0 Brasil</a>.
+        Nova Versão Internacional (NVI), edição de 2011, da{' '}
+        <a href="https://www.biblica.com/" target="_blank" rel="noopener noreferrer" className="underline">Biblica</a>, fornecida pela YouVersion. O aviso de direitos autorais aparece ao fim de cada capítulo.
       </p>
-      <p>Palavras entre colchetes foram acrescentadas pelos tradutores para dar sentido à frase. Só o espaçamento foi ajustado aqui.</p>
+      <p>Toque em “nota” no meio do texto para ler as notas de rodapé dos tradutores. É preciso ter internet para ler.</p>
     </section>
     <section>
       <h3>Dias consecutivos</h3>
@@ -77,6 +76,7 @@ export const PrivacyDialog: React.FC<{ onClose: () => void }> = ({ onClose }) =>
       <h3>Onde fica</h3>
       <p>Os dados ficam na sua conta, no serviço Supabase. A foto de perfil fica em um endereço público, difícil de adivinhar. Neste aparelho guardamos o tema, o tamanho do texto, o último trecho lido e a sua sessão.</p>
       <p>O site é hospedado na Vercel, e as letras e os ícones vêm do Google Fonts. Como em qualquer site, esses serviços recebem o endereço IP do seu aparelho.</p>
+      <p>O texto bíblico vem da YouVersion por meio do nosso servidor. Ela recebe apenas o capítulo pedido, sem nada que identifique você.</p>
     </section>
     <section>
       <h3>Bíblia AI</h3>

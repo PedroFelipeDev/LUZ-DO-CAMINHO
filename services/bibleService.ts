@@ -1,4 +1,5 @@
 import index from './bibleIndex.json';
+import { parseChapter, Verse } from './bibleText';
 
 export interface BibleBook {
     abbrev: string;
@@ -107,23 +108,22 @@ export const adjacentChapter = (abbrev: string, chapterIndex: number, step: 1 | 
     return neighbour ? { book: neighbour, chapterIndex: step > 0 ? 0 : neighbour.verseCounts.length - 1 } : null;
 };
 
-const texts = new Map<string, Promise<string[][]>>();
+export interface Chapter {
+    verses: Verse[];
+    /** Notice the publisher requires next to the text. */
+    copyright: string;
+}
 
-const loadBook = (abbrev: string): Promise<string[][]> => {
-    let text = texts.get(abbrev);
-    if (!text) {
-        const file = index.find(b => b.abbrev === abbrev)?.file;
-        text = fetch(`/bible/blivre/${file}.json`).then(response => {
-            if (!response.ok) throw new Error(`Bible text unavailable (${response.status})`);
-            return response.json();
-        });
-        // A failed download must not be remembered, or retrying could never work
-        text.catch(() => texts.delete(abbrev));
-        texts.set(abbrev, text);
-    }
-    return text;
+/**
+ * One chapter of the NVI, from api/bible.ts. The licence allows no stored copy of the text:
+ * the only cache is the browser's own, for as long as the response headers allow.
+ */
+export const loadChapter = async (abbrev: string, chapterIndex: number): Promise<Chapter> => {
+    const usfm = index.find(b => b.abbrev === abbrev)?.usfm;
+    const response = await fetch(`/api/bible?passage=${usfm}.${chapterIndex + 1}`);
+    if (!response.ok) throw new Error(`Bible text unavailable (${response.status})`);
+    const { html, copyright } = await response.json();
+    const verses = parseChapter(html);
+    if (verses.length === 0) throw new Error('Bible text has no verses');
+    return { verses, copyright };
 };
-
-/** The verses of one chapter. The text of its book is downloaded once per visit. */
-export const loadChapter = async (abbrev: string, chapterIndex: number): Promise<string[]> =>
-    (await loadBook(abbrev))[chapterIndex];
