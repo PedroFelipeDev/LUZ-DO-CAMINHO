@@ -1,64 +1,77 @@
+import { computeStreak, localDate } from './streak';
 import { supabase } from './supabase';
 
 
 
-export const toggleFavorite = async (verseRef: string, text: string): Promise<boolean> => {
+export class NotSignedInError extends Error {
+    constructor() {
+        super('Not signed in');
+        this.name = 'NotSignedInError';
+    }
+}
+
+export const getUserId = async (): Promise<string | null> => {
     const { data: { session } } = await supabase.auth.getSession();
-    if (!session?.user) {
-        console.warn("User not logged in, cannot toggle favorite");
-        return false;
-    }
+    return session?.user?.id ?? null;
+};
 
-    // Check if exists
-    const { data: existing, error } = await supabase
-        .from('favorites')
-        .select('id')
-        .eq('user_id', session.user.id)
-        .eq('verse_ref', verseRef)
-        .maybeSingle();
+/** Every write needs a user: failing loudly keeps callers from reporting false success. */
+export const requireUserId = async (): Promise<string> => {
+    const userId = await getUserId();
+    if (!userId) throw new NotSignedInError();
+    return userId;
+};
 
-    if (error) {
-        console.error("Error checking favorite:", error);
-        // Don't throw, just return false/failure
-        return false;
-    }
+const PAGE_SIZE = 1000;
 
-    if (existing) {
-        // Remove
-        const { error: deleteError } = await supabase
-            .from('favorites')
-            .delete()
-            .eq('id', existing.id);
-
-        if (deleteError) throw deleteError;
-        return false;
-    } else {
-        // Add
-        const { error: insertError } = await supabase
-            .from('favorites')
-            .insert({
-                user_id: session.user.id,
-                verse_ref: verseRef,
-                text: text
-            });
-
-        if (insertError) throw insertError;
-        return true;
+/** Reads every row; a single Supabase request returns at most 1,000. */
+export const fetchAll = async <T>(
+    page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>,
+): Promise<T[]> => {
+    const rows: T[] = [];
+    for (;;) {
+        const { data, error } = await page(rows.length, rows.length + PAGE_SIZE - 1);
+        if (error) throw error;
+        rows.push(...(data ?? []));
+        if (!data || data.length < PAGE_SIZE) return rows;
     }
 };
 
-export const checkFavorite = async (verseRef: string): Promise<boolean> => {
-    const { data: { session } } = await supabase.auth.getSession();
-    if (!session?.user) return false;
+/** Older versions saved Job and Acts with a lower-case name ("atos 2"). */
+export const canonicalRef = (ref: string): string => ref.replace(/^(jó|atos) /, (m) => m[0].toUpperCase() + m.slice(1));
+const refVariants = (ref: string): string[] =>
+    /^(Jó|Atos) /.test(ref) ? [ref, ref[0].toLowerCase() + ref.slice(1)] : [ref];
 
-    const { data } = await supabase
+export const toggleFavorite = async (verseRef: string, text: string): Promise<'added' | 'removed'> => {
+    const userId = await requireUserId();
+
+    const { data: existing, error } = await supabase
         .from('favorites')
         .select('id')
-        .eq('user_id', session.user.id)
-        .eq('verse_ref', verseRef)
-        .maybeSingle();
+        .eq('user_id', userId)
+        .in('verse_ref', refVariants(verseRef));
+    if (error) throw error;
 
-    return !!data;
+    if (existing.length > 0) {
+        const { error: deleteError } = await supabase.from('favorites').delete().in('id', existing.map(f => f.id));
+        if (deleteError) throw deleteError;
+        return 'removed';
+    }
+
+    const { error: insertError } = await supabase
+        .from('favorites')
+        .insert({ user_id: userId, verse_ref: verseRef, text });
+    if (insertError) throw insertError;
+    return 'added';
+};
+
+/** References of everything the user saved, for marking chapters without one query each. */
+export const getFavoriteRefs = async (): Promise<Set<string>> => {
+    const userId = await getUserId();
+    if (!userId) return new Set();
+    const rows = await fetchAll<{ verse_ref: string }>((from, to) =>
+        supabase.from('favorites').select('verse_ref').eq('user_id', userId).order('id').range(from, to));
+    return new Set(rows.map(f => canonicalRef(f.verse_ref)));
 };
 
 export interface Favorite {
@@ -79,10 +92,7 @@ export const getAllFavorites = async (): Promise<Favorite[]> => {
         .eq('user_id', session.user.id)
         .order('created_at', { ascending: false });
 
-    if (error) {
-        console.error("Error fetching favorites:", error);
-        return [];
-    }
+    if (error) throw error;
     return data as Favorite[];
 };
 
@@ -97,41 +107,45 @@ export interface Note {
     updated_at?: string;
 }
 
-export const saveNote = async (bookAbbrev: string, chapterIndex: number, text: string): Promise<boolean> => {
-    const { data: { session } } = await supabase.auth.getSession();
-    if (!session?.user) {
-        console.warn("User not logged in, cannot save note");
-        return false;
+/** Saves the chapter note; saving blank text removes it. */
+export const saveNote = async (bookAbbrev: string, chapterIndex: number, text: string): Promise<void> => {
+    const userId = await requireUserId();
+
+    if (!text.trim()) {
+        const { error } = await supabase
+            .from('notes')
+            .delete()
+            .eq('user_id', userId)
+            .eq('book_abbrev', bookAbbrev)
+            .eq('chapter_index', chapterIndex);
+        if (error) throw error;
+        return;
     }
 
     const { error } = await supabase
         .from('notes')
         .upsert({
-            user_id: session.user.id,
+            user_id: userId,
             book_abbrev: bookAbbrev,
             chapter_index: chapterIndex,
             text: text,
             updated_at: new Date().toISOString()
         }, { onConflict: 'user_id,book_abbrev,chapter_index' });
-
-    if (error) {
-        console.error("Error saving note:", error);
-        throw error;
-    }
-    return true;
+    if (error) throw error;
 };
 
+/** Throws when the read fails: an empty result must only ever mean "no note yet". */
 export const getNote = async (bookAbbrev: string, chapterIndex: number): Promise<string> => {
-    const { data: { session } } = await supabase.auth.getSession();
-    if (!session?.user) return "";
+    const userId = await requireUserId();
 
-    const { data } = await supabase
+    const { data, error } = await supabase
         .from('notes')
         .select('text')
-        .eq('user_id', session.user.id)
+        .eq('user_id', userId)
         .eq('book_abbrev', bookAbbrev)
         .eq('chapter_index', chapterIndex)
         .maybeSingle();
+    if (error) throw error;
 
     return data?.text || "";
 };
@@ -146,10 +160,7 @@ export const getAllNotes = async (): Promise<Note[]> => {
         .eq('user_id', session.user.id)
         .order('updated_at', { ascending: false });
 
-    if (error) {
-        console.error("Error fetching notes:", error);
-        return [];
-    }
+    if (error) throw error;
     return data as Note[];
 };
 
@@ -163,67 +174,88 @@ export interface ChatMessage {
     created_at?: string;
 }
 
-export const saveChatMessage = async (role: 'user' | 'model', text: string): Promise<boolean> => {
-    const { data: { session } } = await supabase.auth.getSession();
-    if (!session?.user) return false;
-
-    const { error } = await supabase
-        .from('chat_messages')
-        .insert({
-            user_id: session.user.id,
-            role: role,
-            text: text
-        });
-
-    if (error) {
-        console.error("Error saving chat message:", error);
-        return false;
-    }
-    return true;
+/** Stores a question with its reply, so history never holds one without the other. */
+export const saveChatExchange = async (conversationId: string | null, question: string, reply: string): Promise<void> => {
+    const userId = await requireUserId();
+    const { error } = await supabase.from('chat_messages').insert([
+        { user_id: userId, conversation_id: conversationId, role: 'user', text: question },
+        { user_id: userId, conversation_id: conversationId, role: 'model', text: reply },
+    ]);
+    if (error) throw error;
 };
 
-export const getChatHistory = async (): Promise<ChatMessage[]> => {
-    const { data: { session } } = await supabase.auth.getSession();
-    if (!session?.user) return [];
+/** Most recent messages sent to the model and shown on load. */
+export const CHAT_HISTORY_LIMIT = 50;
 
-    const { data, error } = await supabase
+export interface Conversation {
+    /** Null for messages saved before conversations were separated. */
+    id: string | null;
+    messages: ChatMessage[];
+}
+
+/** The conversation used last, or null when there is none. */
+export const getLatestConversation = async (): Promise<Conversation | null> => {
+    const userId = await getUserId();
+    if (!userId) return null;
+
+    const newestFirst = () => supabase
         .from('chat_messages')
         .select('*')
-        .eq('user_id', session.user.id)
-        .order('created_at', { ascending: true })
-        .limit(50); // Limit to last 50 messages for context window management
+        .eq('user_id', userId)
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: false });
 
-    if (error) {
-        console.error("Error fetching chat history:", error);
-        return [];
-    }
-    return data as ChatMessage[];
+    const { data, error } = await newestFirst().limit(CHAT_HISTORY_LIMIT);
+    if (error) throw error;
+    if (data.length === 0) return null;
+
+    // The newest rows may span conversations; keep only the current one, oldest first.
+    const id: string | null = data[0].conversation_id ?? null;
+    const messages = (data as (ChatMessage & { conversation_id?: string | null })[])
+        .filter(m => (m.conversation_id ?? null) === id)
+        .reverse();
+    return { id, messages };
+};
+
+// --- SAVED AI REPLIES ---
+
+export interface SavedReply {
+    id: number;
+    kind: 'favorite' | 'note';
+    text: string;
+}
+
+export const saveReply = async (kind: SavedReply['kind'], text: string): Promise<void> => {
+    const userId = await requireUserId();
+    const { error } = await supabase.from('saved_replies').insert({ user_id: userId, kind, text });
+    if (error) throw error;
+};
+
+export const getSavedReplies = async (kind: SavedReply['kind']): Promise<SavedReply[]> => {
+    const userId = await getUserId();
+    if (!userId) return [];
+    return fetchAll<SavedReply>((from, to) =>
+        supabase.from('saved_replies').select('id, kind, text').eq('user_id', userId).eq('kind', kind)
+            .order('created_at', { ascending: false }).order('id', { ascending: false }).range(from, to));
+};
+
+export const deleteSavedReply = async (id: number): Promise<void> => {
+    const userId = await requireUserId();
+    const { error } = await supabase.from('saved_replies').delete().eq('user_id', userId).eq('id', id);
+    if (error) throw error;
 };
 
 // --- STATS ---
 
+/** Marks today, in the reader's own calendar, as a reading day. */
 export const logReading = async (): Promise<void> => {
-    const { data: { session } } = await supabase.auth.getSession();
-    if (!session?.user) return;
-
-    // Get current date string in UTC YYYY-MM-DD (matching database CURRENT_DATE default)
-    const todayUTC = new Date().toISOString().split('T')[0];
-
     try {
-        // Pre-check if reading log already exists for today to avoid 409 Conflict network warning
-        const { data: existingLog } = await supabase
+        const userId = await getUserId();
+        if (!userId) return;
+        const { error } = await supabase
             .from('reading_logs')
-            .select('id')
-            .eq('user_id', session.user.id)
-            .eq('read_date', todayUTC)
-            .maybeSingle();
-
-        if (!existingLog) {
-            // Log reading for today
-            await supabase
-                .from('reading_logs')
-                .insert({ user_id: session.user.id });
-        }
+            .upsert({ user_id: userId, read_date: localDate() }, { onConflict: 'user_id,read_date', ignoreDuplicates: true });
+        if (error) throw error;
     } catch (error) {
         console.error("Error logging reading:", error);
     }
@@ -231,55 +263,23 @@ export const logReading = async (): Promise<void> => {
 
 export interface ProfileStats {
     favoritesCount: number;
-    notesCount: number;
     streakDays: number;
 }
 
 export const getProfileStats = async (): Promise<ProfileStats> => {
-    const { data: { session } } = await supabase.auth.getSession();
-    if (!session?.user) return { favoritesCount: 0, notesCount: 0, streakDays: 0 };
+    const userId = await getUserId();
+    if (!userId) return { favoritesCount: 0, streakDays: 0 };
 
-    // Parallel fetch
-    const [favRes, noteRes, logRes] = await Promise.all([
-        supabase.from('favorites').select('id', { count: 'exact', head: true }).eq('user_id', session.user.id),
-        supabase.from('notes').select('id', { count: 'exact', head: true }).eq('user_id', session.user.id),
-        supabase.from('reading_logs').select('read_date').eq('user_id', session.user.id).order('read_date', { ascending: false }).limit(30)
+    const [favorites, logs] = await Promise.all([
+        supabase.from('favorites').select('id', { count: 'exact', head: true }).eq('user_id', userId),
+        fetchAll<{ read_date: string }>((from, to) =>
+            supabase.from('reading_logs').select('read_date').eq('user_id', userId)
+                .order('read_date', { ascending: false }).range(from, to)),
     ]);
-
-    // Calculate Streak
-    let streak = 0;
-    const logs = logRes.data || [];
-    if (logs.length > 0) {
-        const today = new Date();
-        const yesterday = new Date(today);
-        yesterday.setDate(today.getDate() - 1);
-
-        // Normalize dates to YYYY-MM-DD strings for comparison
-        const toDateString = (d: Date) => d.toISOString().split('T')[0];
-        const todayStr = toDateString(today);
-        const yesterdayStr = toDateString(yesterday);
-
-        const lastRead = logs[0].read_date; // string YYYY-MM-DD
-
-        if (lastRead === todayStr || lastRead === yesterdayStr) {
-            streak = 1;
-            // Iterate backwards forcing UTC parsing to avoid client timezone shifts
-            let currentCheck = new Date(lastRead + "T00:00:00Z");
-            for (let i = 1; i < logs.length; i++) {
-                currentCheck.setUTCDate(currentCheck.getUTCDate() - 1);
-                const checkStr = currentCheck.toISOString().split('T')[0];
-                if (logs[i].read_date === checkStr) {
-                    streak++;
-                } else {
-                    break;
-                }
-            }
-        }
-    }
+    if (favorites.error) throw favorites.error;
 
     return {
-        favoritesCount: favRes.count || 0,
-        notesCount: noteRes.count || 0,
-        streakDays: streak
+        favoritesCount: favorites.count || 0,
+        streakDays: computeStreak(logs.map(log => log.read_date)),
     };
 };
