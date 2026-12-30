@@ -153,7 +153,7 @@ Date: 2026-12-30. Branch: `fix/second-audit`. Baseline: `main` at `29903da`.
 
 | Check | Result |
 |---|---|
-| Fresh clone: clean install, type check, 104 tests, build, `npm audit` | @@CLEAN@@ |
+| Fresh clone: clean install, type check, 104 tests, build, `npm audit` | PASS, 104 of 104, 0 vulnerabilities, no key in the build |
 | New tests against the old code | They fail, as they should |
 | Six screens, light and dark, at 320, 390, 844x390 and desktop: contrast, overflow, target size | PASS, 48 of 48 states |
 | Reading position, notes, journal, chat, signed-out screens | PASS, browser with a synthetic backend |
