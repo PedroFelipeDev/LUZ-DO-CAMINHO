@@ -38,6 +38,13 @@ describe('ReadingView', () => {
     expect(localStorage.getItem('pending_nav_chapter')).toBeNull();
   });
 
+  it('credits the text to readers without an account (LDC-009)', async () => {
+    const { default: ReadingView } = await load(() => import('../components/ReadingView'));
+    render(<ReadingView />);
+    const credit = await screen.findByRole('link', { name: /Nova Bíblia Viva.*Biblica, Inc\./ });
+    expect(credit.getAttribute('href')).toContain('creativecommons.org/licenses/by-sa/4.0');
+  });
+
   it('offers a retry when the Bible cannot be loaded (LDC-014)', async () => {
     db.faults = [{ path: '/bible/', status: 500 }];
     const { default: ReadingView } = await load(() => import('../components/ReadingView'));

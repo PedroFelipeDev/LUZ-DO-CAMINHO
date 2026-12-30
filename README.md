@@ -30,7 +30,7 @@ Reading works without an account. Notes, highlights, saved items and the chat re
 
 ## Bible text
 
-The text is the **Biblica® Open Nova Bíblia Viva™**, © 2007, 2010 Biblica, Inc., under [Creative Commons Attribution-ShareAlike 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Credit is required: the app gives it in Help and in copied text. The words must not be changed under this title. The repository licence does not cover the text.
+The text is the **Biblica® Open Nova Bíblia Viva™**, © 2007, 2010 Biblica, Inc., under [Creative Commons Attribution-ShareAlike 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Credit is required: the app gives it after each chapter, in Help and in copied text. The words must not be changed under this title. The repository licence does not cover the text.
 
 It is stored per book in `public/bible/nbv`, with an index in `services/bibleIndex.json`. To update it, download `poronbv_vpl.zip` from [eBible.org](https://ebible.org/poronbv/) and run `node scripts/import-bible.mjs poronbv_vpl.txt`. For another translation, use a new folder name, so browsers do not mix cached files, and change the credits.
 

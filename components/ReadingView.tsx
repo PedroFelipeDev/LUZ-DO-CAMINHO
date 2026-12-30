@@ -174,6 +174,11 @@ const ChapterSection: React.FC<{
         })}
       </article>
 
+      {/* Reading needs no account, but Help does, so the credit also has to be here */}
+      <p className="mt-6 px-2.5 text-xs leading-relaxed text-gray-600 dark:text-gray-400">
+        <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.pt-br" target="_blank" rel="noopener noreferrer" className="inline-block py-1 underline">{TEXT_CREDIT}</a>
+      </p>
+
       {/* Quick Actions Bar */}
       <div className="px-6 py-8">
         <div className="flex items-center justify-around bg-primary/10 dark:bg-primary/5 rounded-2xl p-4">

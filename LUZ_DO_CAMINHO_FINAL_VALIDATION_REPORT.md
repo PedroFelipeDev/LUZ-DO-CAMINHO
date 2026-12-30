@@ -166,7 +166,7 @@ Not tested: physical phones, Safari, Firefox, screen readers, real recovery e-ma
 
 - LDC-009: the NVI text was replaced by the Biblica Open Nova Bíblia Viva (CC BY-SA 4.0), with credit.
 - Leaked passwords are refused at sign-up and when changing the password; sign-up asks for consent; the privacy notice is more complete.
-- 107 automated tests pass.
+- 108 automated tests pass.
 
 ## Still open
 

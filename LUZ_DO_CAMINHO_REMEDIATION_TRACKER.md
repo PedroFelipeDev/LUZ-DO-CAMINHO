@@ -87,7 +87,7 @@ All evidence comes from isolated environments with synthetic data. "Migration 00
 - **Severity:** HIGH
 - **Status:** FIXED (2026-12-30; was BLOCKED)
 - **Files:** `public/bible/nbv`, `services/bibleIndex.json`, `services/bibleService.ts`, `scripts/import-bible.mjs`, `components/InfoDialogs.tsx`, `components/ReadingView.tsx`, `api/_lib/prompt.ts`, `README.md`
-- **Solution:** The text is now the Biblica Open Nova Bíblia Viva (CC BY-SA 4.0), chosen by the owner. Credit appears in Help, in shared and copied text, and beside the files. The AI does not present quotes as a given translation.
+- **Solution:** The text is now the Biblica Open Nova Bíblia Viva (CC BY-SA 4.0), chosen by the owner. Credit appears after each chapter, in Help, in shared and copied text, and beside the files. The AI does not present quotes as a given translation.
 - **Alternatives examined:** NVI copies on GitHub: none carries permission from Biblica. NVI through the YouVersion Platform: built in commit `585fdf9`, set aside because of an unpublished request limit. Bíblia Livre (CC BY 3.0 BR): more literal, older language, in commit `fe4f4bb`. Bíblia Portuguesa Mundial: unreviewed draft.
 - **Tests and results:** `bible-data.test.ts`: 66 books, 1,189 chapters, 31,105 verses, none empty, credit present. Every verse matches the source file apart from spacing. Browser at 390x844: Psalm 23, John 3:16, scrolling across seven chapters with at most 0.5 px of drift, no console errors.
 - **Remaining limitations:** The translation is freer than the NVI. Judges 5 has one verse more than the NVI and Revelation 12 one fewer. Passages saved before keep the old wording. The NVI text remains in the history of the public repository, and on the live site until publication.
