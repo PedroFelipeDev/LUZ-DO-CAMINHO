@@ -5,7 +5,7 @@ export interface ChatTurn {
   text: string;
 }
 
-export type ChatErrorCode = 'sign_in_required' | 'daily_limit' | 'unavailable' | 'interrupted';
+export type ChatErrorCode = 'sign_in_required' | 'daily_limit' | 'slow_down' | 'app_limit' | 'blocked' | 'unavailable' | 'interrupted';
 
 export class ChatError extends Error {
   constructor(readonly code: ChatErrorCode) {
@@ -18,6 +18,9 @@ export class ChatError extends Error {
 const MAX_TURNS = 51;
 const MAX_CONTEXT_CHARS = 90_000;
 export const MAX_QUESTION_CHARS = 4_000;
+
+/** Reasons the model gives for withholding a reply. */
+const BLOCK_REASONS = ['SAFETY', 'PROHIBITED_CONTENT', 'BLOCKLIST', 'SPII', 'RECITATION'];
 
 /** The model expects a conversation that starts with the user. */
 const toContext = (turns: ChatTurn[]): ChatTurn[] => {
@@ -48,15 +51,21 @@ export const streamReply = async (turns: ChatTurn[], onText: (text: string) => v
     throw new ChatError('unavailable');
   }
   if (response.status === 401) throw new ChatError('sign_in_required');
-  if (response.status === 429) throw new ChatError('daily_limit');
-  if (!response.ok || !response.body) throw new ChatError('unavailable');
+  if (!response.ok) {
+    const { error } = await response.json().catch(() => ({}));
+    throw new ChatError((['daily_limit', 'slow_down', 'app_limit'] as const).find((c) => c === error) ?? 'unavailable');
+  }
+  if (!response.body) throw new ChatError('unavailable');
 
   let text = '';
   let finished = false;
+  let blocked = false;
   let buffer = '';
   const readEvent = (line: string) => {
     if (!line.startsWith('data:')) return;
-    const candidate = JSON.parse(line.slice(5))?.candidates?.[0];
+    const event = JSON.parse(line.slice(5));
+    const candidate = event?.candidates?.[0];
+    if (event?.promptFeedback?.blockReason || BLOCK_REASONS.includes(candidate?.finishReason)) blocked = true;
     for (const part of candidate?.content?.parts ?? []) {
       if (part.text && !part.thought) text += part.text;
     }
@@ -78,6 +87,7 @@ export const streamReply = async (turns: ChatTurn[], onText: (text: string) => v
   } catch {
     throw new ChatError('interrupted');
   }
+  if (blocked) throw new ChatError('blocked');
   if (!finished || !text) throw new ChatError('interrupted');
   return text;
 };

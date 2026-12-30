@@ -18,7 +18,7 @@ beforeEach(() => {
   calls = [];
   replies = {
     '/auth/v1/user': () => Response.json({ id: 'a' }),
-    consume_ai_quota: () => Response.json(true),
+    consume_ai_request: () => Response.json('ok'),
     generativelanguage: () => new Response(SSE),
   };
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
@@ -52,14 +52,59 @@ describe('POST /api/chat (LDC-001)', () => {
     expect(calledGemini()).toBe(false);
   });
 
-  it('enforces the daily limit', async () => {
-    replies.consume_ai_quota = () => Response.json(false);
-    expect((await ask(question)).status).toBe(429);
+  it.each([
+    ['daily_limit', 429, 'daily_limit'],
+    ['slow_down', 429, 'slow_down'],
+    ['app_limit', 503, 'app_limit'],
+    ['sign_in_required', 503, 'unavailable'],
+    [true, 503, 'unavailable'],
+  ])('stops when the allowance answers %s', async (answer, status, error) => {
+    replies.consume_ai_request = () => Response.json(answer);
+    const response = await ask(question);
+    expect(response.status).toBe(status);
+    expect(await response.json()).toEqual({ error });
     expect(calledGemini()).toBe(false);
   });
 
+  it('refuses requests that another site makes in the browser (LDC-047)', async () => {
+    const response = await POST(new Request('http://localhost/api/chat', {
+      method: 'POST',
+      headers: { authorization: 'Bearer synthetic', 'sec-fetch-site': 'cross-site' },
+      body: JSON.stringify(question),
+    }));
+    expect(response.status).toBe(403);
+    expect(calls).toEqual([]);
+  });
+
+  it('reads the body only for a real session, and stops at the size limit (LDC-047)', async () => {
+    let sent = 0;
+    const endless = () => new Request('http://localhost/api/chat', {
+      method: 'POST',
+      headers: { authorization: 'Bearer synthetic' },
+      body: new ReadableStream({ pull: (c) => { sent += 50_000; c.enqueue(new Uint8Array(50_000).fill(32)); } }, { highWaterMark: 0 }),
+      duplex: 'half',
+    } as RequestInit);
+    replies['/auth/v1/user'] = () => new Response('{}', { status: 401 });
+    expect((await POST(endless())).status).toBe(401);
+    expect(sent).toBe(0);
+    replies['/auth/v1/user'] = () => Response.json({ id: 'a' });
+    expect((await POST(endless())).status).toBe(413);
+    expect(sent).toBeLessThan(800_000);
+    expect(calls.some((c) => c.url.includes('consume_ai_request'))).toBe(false);
+  });
+
+  it('limits the size, time and content of replies (LDC-047)', async () => {
+    await ask(question);
+    const { init } = calls.find((c) => c.url.includes('generativelanguage'))!;
+    const body = JSON.parse(String(init.body));
+    expect(body.generationConfig.maxOutputTokens).toBe(8192);
+    expect(body.safetySettings).toHaveLength(4);
+    expect(body.systemInstruction.parts[0].text).toContain('188');
+    expect(calls.every((c) => c.init.signal)).toBe(true);
+  });
+
   it('refuses to spend the key when the limit cannot be checked', async () => {
-    replies.consume_ai_quota = () => new Response('{}', { status: 404 });
+    replies.consume_ai_request = () => new Response('{}', { status: 404 });
     expect((await ask(question)).status).toBe(503);
     expect(calledGemini()).toBe(false);
   });

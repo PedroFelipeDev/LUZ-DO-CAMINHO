@@ -435,3 +435,61 @@ Date: 2026-12-30. Branch: `fix/second-audit`, from `main` at `29903da`. 13 VALID
 - **Consent:** sign-up requires accepting the privacy notice, because notes can reveal religious belief.
 - **Privacy notice:** purpose, retention, processing abroad and withdrawal added. `CONTACT_EMAIL` shows a contact address when set.
 - **Tests:** `second-audit.test.tsx`; browser.
+
+# Security and privacy audit (2026-12-30)
+
+Branch: `fix/security-audit`, from `main` at `dcdbff0`. FIXED means the proof still needs production or the owner.
+
+## LDC-047 - The AI endpoint can be used to run up costs
+
+- **Severity:** HIGH
+- **Status:** FIXED
+- **Files:** `api/chat.ts`, `api/_lib/prompt.ts`, `vercel.json`, `services/chatService.ts`, migration `20261230000200`
+- **Solution:** 6 questions a minute and 50 a day per user, 1,000 a day for the whole app. The session is checked before the body is read; size, time and reply length are limited; other sites are refused; safety filters are on and the assistant gives emergency contacts. The browser policy names only this Supabase project.
+- **Tests and results:** `chat-endpoint.test.ts`, `chat-view.test.tsx`, `consent.test.tsx`, `migrations.test.ts`.
+- **Remaining limitations:** Not run against real Gemini. No limit per IP address: it needs a Vercel firewall rule.
+
+## LDC-048 - One account can fill the database and the photo storage
+
+- **Severity:** MEDIUM
+- **Status:** FIXED
+- **Files:** migration `20261230000200`
+- **Solution:** Limits of rows and megabytes per user on every personal table, and five photo files. They are far above normal use.
+- **Tests and results:** `migrations.test.ts`.
+- **Remaining limitations:** Many accounts together could still fill it. Sign-up has no CAPTCHA.
+
+## LDC-049 - Consent is not recorded and the privacy notice is incomplete
+
+- **Severity:** HIGH
+- **Status:** FIXED
+- **Files:** `components/ConsentGate.tsx`, `components/ConsentFields.tsx`, `components/InfoDialogs.tsx`, `services/consent.ts`, `services/account.ts`, migration `20261230000200`
+- **Solution:** Two separate statements, stored with version and server date; existing accounts are asked once. The notice covers responsibility, legal basis, recipients, countries, age, rights and the ANPD. The export includes usage counters and consent.
+- **Tests and results:** `consent.test.tsx`, `migrations.test.ts`; browser at 390x844.
+- **Remaining limitations:** The owner must set `CONTACT_NAME`. Needs legal review. Age is self-declared.
+
+## LDC-050 - New database tables are open by default
+
+- **Severity:** LOW
+- **Status:** FIXED
+- **Files:** migration `20261230000200`
+- **Solution:** Default permissions removed: each migration grants what the app needs.
+- **Tests and results:** `migrations.test.ts`.
+- **Remaining limitations:** Defaults of `supabase_admin` belong to the platform and stay.
+
+## LDC-051 - The bottom navigation hides the contact address in the privacy notice
+
+- **Severity:** MEDIUM
+- **Status:** VALIDATED
+- **Files:** `components/AuthView.tsx`
+- **Solution:** The dialog is outside the container that kept it underneath.
+- **Tests and results:** Browser at 390x844: the end of the notice is visible from sign-in and from the chat.
+- **Remaining limitations:** No automated test: the test environment has no layout.
+
+## LDC-052 - New passwords can have six characters
+
+- **Severity:** LOW
+- **Status:** FIXED
+- **Files:** `services/passwordCheck.ts`, `components/AuthView.tsx`, `components/NewPasswordView.tsx`, `components/ProfileView.tsx`
+- **Solution:** Eight characters for new passwords; existing ones keep working.
+- **Tests and results:** Type check; code review.
+- **Remaining limitations:** The browser check can be bypassed until the owner sets the same minimum in Supabase.

@@ -27,7 +27,10 @@ Reading works without an account. Notes, highlights, saved items and the chat re
 2. Set the variables from `.env.example` in Vercel. `GEMINI_API_KEY` is server-only: never give it the `VITE_` prefix, which would publish it to every visitor.
 3. In Supabase, Authentication, URL Configuration, add the site address to the redirect URLs. Password recovery links depend on it.
 4. In Supabase, Authentication, Emails, set an SMTP sender (the built-in one only reaches the project's team) and paste the files of `supabase/templates`: `recovery` in Reset password, `confirmation` in Confirm sign up, `email_change` in Change email address. Turn off link tracking in the e-mail service. The templates load `public/email-icon.png` from the live site.
-5. If Supabase uses a custom domain, add it to the content policy in `vercel.json`.
+5. The content policy in `vercel.json` names this project's Supabase address. Change it there (twice) for another project or a custom domain.
+6. AI limits (per minute, per day, whole app) are constants in `consume_ai_request()`; change them with a new migration.
+
+Privacy duties, incident plan and how to change the notice: [docs/PRIVACY_OPERATIONS.md](docs/PRIVACY_OPERATIONS.md).
 
 ## Bible text
 

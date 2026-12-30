@@ -235,11 +235,15 @@ describe('creating an account', () => {
     await userEvent.click(submit);
     expect(signUp).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole('checkbox', { name: /autorizo/ }));
+    await userEvent.click(submit);
+    expect(signUp).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('checkbox', { name: /18 anos/ }));
     vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response(`${LEAKED}:42`));
     await userEvent.click(submit);
     expect((await screen.findByRole('alert')).textContent).toContain('vazamentos');
     expect(signUp).not.toHaveBeenCalled();
     await userEvent.click(submit);
     expect((await screen.findByRole('status')).textContent).toContain('Quase lá');
+    expect(signUp.mock.calls[0][0].options!.data).toHaveProperty('privacy_version');
   });
 });

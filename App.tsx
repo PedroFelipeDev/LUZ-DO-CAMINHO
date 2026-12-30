@@ -2,6 +2,7 @@ import React, { lazy, Suspense, useEffect, useState } from 'react';
 import ReadingView from './components/ReadingView';
 import NewPasswordView from './components/NewPasswordView';
 import BottomNav from './components/BottomNav';
+import ConsentGate from './components/ConsentGate';
 import { authLink, supabase } from './services/supabase';
 import { Tab } from './types';
 
@@ -55,6 +56,7 @@ const App: React.FC = () => {
         <Suspense fallback={<p role="status" className="p-10 text-center text-sm">Carregando...</p>}>{renderContent()}</Suspense>
       </div>
       {!hideBottomNav && !isRecovering && <BottomNav activeTab={activeTab} setActiveTab={setActiveTab} />}
+      {!isRecovering && <ConsentGate />}
     </div>
   );
 };
