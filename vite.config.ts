@@ -33,6 +33,8 @@ export default defineConfig(({ command, mode }) => {
   // Server-only settings reach the dev endpoint through process.env, never the browser bundle
   if (command === 'serve') Object.assign(process.env, { ...loadEnv(mode, process.cwd(), ''), ...process.env });
   return {
+    // CONTACT_EMAIL is public: the privacy notice shows it
+    envPrefix: ['VITE_', 'CONTACT_EMAIL'],
     server: { port: 3000, host: 'localhost' },
     plugins: [react(), devApi()],
   };
