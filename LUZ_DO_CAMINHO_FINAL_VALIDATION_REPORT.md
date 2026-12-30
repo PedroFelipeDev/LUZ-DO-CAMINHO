@@ -170,7 +170,7 @@ Not tested: physical phones, Safari, Firefox, screen readers, real recovery e-ma
 
 ## Still open
 
-- Contact address: set `VITE_CONTACT_EMAIL` in Vercel. The notice still deserves a legal review.
+- Contact address: set `CONTACT_EMAIL` in Vercel. The notice still deserves a legal review.
 - E-mails use the shared Supabase sender, which has low limits. An own sender needs an account in an e-mail service.
 - The NVI text remains in the history of the public repository.
 - A question counts towards the daily limit even if Gemini fails, and the limit resets at midnight UTC. Kept as is.

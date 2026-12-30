@@ -433,5 +433,5 @@ Date: 2026-12-30. Branch: `fix/second-audit`, from `main` at `29903da`. 13 VALID
 
 - **Leaked passwords:** `services/passwordCheck.ts` checks new passwords against Have I Been Pwned with only five characters of a hash. It replaces the Supabase setting, which may need a paid plan. It runs in the browser, so it guides honest users and does not stop direct calls to Supabase.
 - **Consent:** sign-up requires accepting the privacy notice, because notes can reveal religious belief.
-- **Privacy notice:** purpose, retention, processing abroad and withdrawal added. `VITE_CONTACT_EMAIL` shows a contact address when set.
+- **Privacy notice:** purpose, retention, processing abroad and withdrawal added. `CONTACT_EMAIL` shows a contact address when set.
 - **Tests:** `second-audit.test.tsx`; browser.

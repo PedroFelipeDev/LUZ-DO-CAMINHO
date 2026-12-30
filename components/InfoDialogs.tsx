@@ -2,7 +2,7 @@ import React from 'react';
 import Modal from './Modal';
 
 /** Optional public address for privacy requests, set by the owner of the site. */
-const CONTACT_EMAIL = import.meta.env.VITE_CONTACT_EMAIL as string | undefined;
+const CONTACT_EMAIL = import.meta.env.CONTACT_EMAIL as string | undefined;
 
 interface SheetProps {
   title: string;
