@@ -40,8 +40,7 @@ export const canonicalRef = (ref: string): string => ref.replace(/^(jó|atos) /,
 const refVariants = (ref: string): string[] =>
     /^(Jó|Atos) /.test(ref) ? [ref, ref[0].toLowerCase() + ref.slice(1)] : [ref];
 
-/** Saves the reference only: the licence of the Bible text allows no stored copy. */
-export const toggleFavorite = async (verseRef: string): Promise<'added' | 'removed'> => {
+export const toggleFavorite = async (verseRef: string, text: string): Promise<'added' | 'removed'> => {
     const userId = await requireUserId();
 
     const { data: existing, error } = await supabase
@@ -59,7 +58,7 @@ export const toggleFavorite = async (verseRef: string): Promise<'added' | 'remov
 
     const { error: insertError } = await supabase
         .from('favorites')
-        .insert({ user_id: userId, verse_ref: verseRef, text: '' });
+        .insert({ user_id: userId, verse_ref: verseRef, text });
     if (insertError) throw insertError;
     return 'added';
 };

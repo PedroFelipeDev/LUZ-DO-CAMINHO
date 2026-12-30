@@ -10,6 +10,6 @@ Interface text is Brazilian Portuguese; code, comments and technical documents a
 - `text-primary` is too light on light backgrounds: use `text-gold dark:text-primary`. Overlays use `components/Modal.tsx`.
 - Icons: every Material Symbols name used must be in `icon_names` in `index.html`, in alphabetical order; `tests/icons.test.ts` checks it.
 - `ReadingView` keeps the current verse in place with a resize observer. Do not animate the size of verse text.
-- The Bible text is the NVI, licensed by Biblica through YouVersion and fetched by `api/bible.ts`. Never store it (repository, database, tests), show more than two chapters, drop its notes or copyright notice, or send it to the AI. Tests use invented text. YouVersion blocks the key for 20 minutes or more after a burst, so never fetch in bulk.
+- The Bible text is the Biblica Open Nova Bíblia Viva (CC BY-SA 4.0). Do not add the NVI: copies on GitHub carry no permission. Never edit its words, keep its credit, and use a new folder in `public/bible` when replacing it, because browsers cache it.
 
 Checks: `npm run typecheck`, `npm test`, `npm run build`.

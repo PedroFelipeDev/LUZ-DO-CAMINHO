@@ -54,10 +54,14 @@ export const HelpDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => (
     <section>
       <h3>Texto bíblico</h3>
       <p>
-        Nova Versão Internacional (NVI), edição de 2011, da{' '}
-        <a href="https://www.biblica.com/" target="_blank" rel="noopener noreferrer" className="underline">Biblica</a>, fornecida pela YouVersion. O aviso de direitos autorais aparece ao fim de cada capítulo.
+        Biblica® Open Nova Bíblia Viva™. Copyright © 2007, 2010 by Biblica, Inc. “Biblica” é uma marca registrada nos Estados Unidos por Biblica, Inc. Usado com permissão. Licença{' '}
+        <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.pt-br" target="_blank" rel="noopener noreferrer" className="underline">Creative Commons Atribuição-CompartilhaIgual 4.0</a>.
       </p>
-      <p>Toque em “nota” no meio do texto para ler as notas de rodapé dos tradutores. É preciso ter internet para ler.</p>
+      <p>
+        A obra original está disponível gratuitamente em{' '}
+        <a href="https://www.biblica.com" target="_blank" rel="noopener noreferrer" className="underline">www.biblica.com</a> e{' '}
+        <a href="https://open.bible" target="_blank" rel="noopener noreferrer" className="underline">open.bible</a>. Aqui o texto foi apenas separado por livro; nenhuma palavra foi alterada.
+      </p>
     </section>
     <section>
       <h3>Dias consecutivos</h3>
@@ -76,7 +80,6 @@ export const PrivacyDialog: React.FC<{ onClose: () => void }> = ({ onClose }) =>
       <h3>Onde fica</h3>
       <p>Os dados ficam na sua conta, no serviço Supabase. A foto de perfil fica em um endereço público, difícil de adivinhar. Neste aparelho guardamos o tema, o tamanho do texto, o último trecho lido e a sua sessão.</p>
       <p>O site é hospedado na Vercel, e as letras e os ícones vêm do Google Fonts. Como em qualquer site, esses serviços recebem o endereço IP do seu aparelho.</p>
-      <p>O texto bíblico vem da YouVersion por meio do nosso servidor. Ela recebe apenas o capítulo pedido, sem nada que identifique você.</p>
     </section>
     <section>
       <h3>Bíblia AI</h3>

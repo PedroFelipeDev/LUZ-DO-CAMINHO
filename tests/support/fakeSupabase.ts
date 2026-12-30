@@ -21,7 +21,7 @@ export interface Fault {
 export class FakeSupabase {
   tables: Record<string, Row[]> = {};
   faults: Fault[] = [];
-  /** Other GET responses, by path and query, such as /api/bible?passage=GEN.1. */
+  /** Static files served next to the API, such as /bible/nbv/gn.json. */
   files: Record<string, unknown> = {};
   requests: { method: string; path: string }[] = [];
   private nextId = 1;
@@ -47,7 +47,7 @@ export class FakeSupabase {
 
     const fault = this.faults.find((f) => url.pathname.includes(f.path) && (!f.method || f.method === method));
     if (fault) return json(fault.status, { message: 'injected failure', code: 'XX000' });
-    if (url.pathname + url.search in this.files) return json(200, this.files[url.pathname + url.search]);
+    if (url.pathname in this.files) return json(200, this.files[url.pathname]);
     if (!url.pathname.startsWith('/rest/v1/')) return json(404, { message: 'not found' });
 
     const table = url.pathname.split('/').pop()!;

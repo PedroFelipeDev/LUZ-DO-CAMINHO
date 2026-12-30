@@ -1,7 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { syntheticChapters } from './support/bibleChapters';
 import { FakeSupabase, signInAs, USER_A } from './support/fakeSupabase';
 
 let db: FakeSupabase;
@@ -9,7 +9,9 @@ let db: FakeSupabase;
 beforeEach(() => {
   vi.resetModules();
   db = new FakeSupabase();
-  db.files = syntheticChapters('gn', 'jo');
+  for (const book of ['gn', 'jo']) {
+    db.files[`/bible/nbv/${book}.json`] = JSON.parse(readFileSync(`public/bible/nbv/${book}.json`, 'utf8'));
+  }
   vi.stubGlobal('fetch', db.fetch);
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });

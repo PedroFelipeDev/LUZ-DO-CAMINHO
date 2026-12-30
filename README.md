@@ -2,7 +2,7 @@
 
 A Portuguese Bible reader with highlights, notes, a personal journal and an AI assistant for questions about the Scriptures.
 
-React 19, TypeScript, Vite, Tailwind CSS, Supabase (accounts, database, photo storage), and two Vercel Functions: one calls Google Gemini, the other fetches the Bible text.
+React 19, TypeScript, Vite, Tailwind CSS, Supabase (accounts, database, photo storage), and one Vercel Function that calls Google Gemini.
 
 ## Run locally
 
@@ -11,7 +11,7 @@ Requires Node.js 22 or later.
 1. `npm ci`
 2. Copy `.env.example` to `.env.local` and fill it in.
 3. Apply every file in `supabase/migrations` to the Supabase project, in name order. They can be run again safely.
-4. `npm run dev` and open http://localhost:3000. The dev server also serves `/api/chat` and `/api/bible`.
+4. `npm run dev` and open http://localhost:3000. The dev server also serves `/api/chat`.
 
 Reading works without an account. Notes, highlights, saved items and the chat require one.
 
@@ -24,18 +24,14 @@ Reading works without an account. Notes, highlights, saved items and the chat re
 ## Deploy (Vercel)
 
 1. Back up the database, then apply the migrations **before** publishing the code that needs them.
-2. Set the variables from `.env.example` in Vercel. `GEMINI_API_KEY` and `YOUVERSION_APP_KEY` are server-only: never give them the `VITE_` prefix, which would publish them to every visitor.
+2. Set the variables from `.env.example` in Vercel. `GEMINI_API_KEY` is server-only: never give it the `VITE_` prefix, which would publish it to every visitor.
 3. In Supabase, Authentication, URL Configuration, add the site address to the redirect URLs. Password recovery links depend on it.
 4. If Supabase uses a custom domain, add it to the content policy in `vercel.json`.
 
 ## Bible text
 
-The text is the **Nova Versão Internacional (NVI)**, 2011 edition, © Biblica, Inc. It is not in this repository, and the repository licence does not cover it. `api/bible.ts` fetches one chapter at a time from the [YouVersion Platform](https://developers.youversion.com) with an app key whose owner accepted Biblica's licence. That licence sets rules the code follows:
+The text is the **Biblica® Open Nova Bíblia Viva™**, © 2007, 2010 Biblica, Inc., under [Creative Commons Attribution-ShareAlike 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Credit is required: the app gives it in Help and in copied text. The words must not be changed under this title. The repository licence does not cover the text.
 
-- No stored copy: responses are cached only as long as YouVersion's headers allow, and saved passages keep the reference without the text.
-- At most two chapters on screen, with the publisher's titles and footnotes.
-- The copyright notice and a link to Biblica after every chapter.
-- Free access, with no advertising, subscription, sponsorship or access in exchange for donations.
-- The text is never sent to the AI assistant.
+It is stored per book in `public/bible/nbv`, with an index in `services/bibleIndex.json`. To update it, download `poronbv_vpl.zip` from [eBible.org](https://ebible.org/poronbv/) and run `node scripts/import-bible.mjs poronbv_vpl.txt`. For another translation, use a new folder name, so browsers do not mix cached files, and change the credits.
 
-YouVersion limits requests per key and refuses all of them once an unpublished limit is passed (over 20 minutes in one case). `services/bibleIndex.json` holds only the number of verses in each chapter; it belongs to edition 4360 and must be rebuilt for another edition.
+A version that reads the NVI from the YouVersion Platform, under Biblica's licence, is in commit `585fdf9`. It was set aside because YouVersion refused the key after a burst of requests, and its limit is not published.

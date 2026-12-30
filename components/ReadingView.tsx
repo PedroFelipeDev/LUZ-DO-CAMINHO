@@ -2,19 +2,20 @@ import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from
 import { toggleFavorite, saveNote, getNote, logReading, getFavoriteRefs } from '../services/api';
 import { getHighlights, getVerseNotes, saveVerseNote, setHighlighted, Highlights, VerseNotes } from '../services/verseMarks';
 import { supabase } from '../services/supabase';
-import { adjacentChapter, BIBLE, BibleBook, Chapter, isNewTestament, loadChapter } from '../services/bibleService';
+import { adjacentChapter, BIBLE, BibleBook, isNewTestament, loadChapter } from '../services/bibleService';
 import { formatReference, normalizeText, parseNavKey } from '../services/references';
 import { localDate } from '../services/streak';
 import { prefersDark, saveTheme } from '../services/theme';
 import LoadError from './LoadError';
 import LocalMarksBanner from './LocalMarksBanner';
 import Modal from './Modal';
-import VerseParagraph, { FontSize, Pieces, SelectedVerseInfo } from './VerseParagraph';
+import VerseParagraph, { FontSize, SelectedVerseInfo } from './VerseParagraph';
 
-interface RenderedChapter extends Chapter {
+interface RenderedChapter {
   bookAbbrev: string;
   bookName: string;
   chapterIndex: number;
+  verses: string[];
   key: string; // Unique key for rendering (e.g., "gn-0")
 }
 
@@ -22,7 +23,7 @@ const loadRenderedChapter = async (book: BibleBook, chapterIndex: number): Promi
   bookAbbrev: book.abbrev,
   bookName: book.name,
   chapterIndex,
-  ...await loadChapter(book.abbrev, chapterIndex),
+  verses: await loadChapter(book.abbrev, chapterIndex),
   key: `${book.abbrev}-${chapterIndex}`
 });
 
@@ -44,8 +45,7 @@ const MAX_CHAPTER_NOTE = 50_000;
 const MAX_VERSE_NOTE = 20_000;
 
 /** Chapters kept on the page; the farthest ones are dropped so long sessions stay fast. */
-/** The licence of the text allows at most two chapters on screen. */
-const MAX_RENDERED_CHAPTERS = 2;
+const MAX_RENDERED_CHAPTERS = 10;
 
 const chapterRef = (chapter: RenderedChapter): string => `${chapter.bookName} ${chapter.chapterIndex + 1}`;
 
@@ -74,6 +74,9 @@ const checkAuth = async (): Promise<boolean> => {
   return true;
 };
 
+/** Credit required by the licence wherever the text leaves the app. */
+const TEXT_CREDIT = 'Biblica® Open Nova Bíblia Viva™, © 2007, 2010 Biblica, Inc. (CC BY-SA 4.0)';
+
 // Sub-component to handle individual chapter state (actions)
 const ChapterSection: React.FC<{
   chapter: RenderedChapter;
@@ -87,19 +90,18 @@ const ChapterSection: React.FC<{
   flashVerseId: string | null;
   isFavorite: boolean;
   onToggleFavorite: (chapter: RenderedChapter) => Promise<void>;
-  onOpenNote: (ref: string, text: string) => void;
-}> = ({ chapter, onOpenNote, isFavorite, onToggleFavorite, flashVerseId, onAnnotate, fontSize, selectedVerses, onToggleSelection, isSelectionMode, highlights, verseNotes }) => {
+}> = ({ chapter, isFavorite, onToggleFavorite, flashVerseId, onAnnotate, fontSize, selectedVerses, onToggleSelection, isSelectionMode, highlights, verseNotes }) => {
   const [isLoading, setIsLoading] = useState(false);
 
   const handleShare = async () => {
     const title = `${chapter.bookName} ${chapter.chapterIndex + 1}`;
-    const text = `${title}\n\n${chapter.verses.map((v, i) => `${i + 1}. ${v.text}`).join('\n')}`;
+    const text = `${title}\n\n${chapter.verses.map((v, i) => `${i + 1}. ${v}`).join('\n')}`;
 
     if (navigator.share) {
       try {
         await navigator.share({
           title: title,
-          text: `${text.substring(0, 2000)}${text.length > 2000 ? '...' : ''}\n\n${chapter.copyright}`, // Limit checks
+          text: `${text.substring(0, 2000)}${text.length > 2000 ? '...' : ''}\n\n${TEXT_CREDIT}`, // Limit checks
           url: window.location.href,
         });
       } catch (err) {
@@ -108,7 +110,7 @@ const ChapterSection: React.FC<{
     } else {
       // Fallback to clipboard
       try {
-        await navigator.clipboard.writeText(`${text}\n\n${chapter.copyright}`);
+        await navigator.clipboard.writeText(`${text}\n\n${TEXT_CREDIT}`);
         alert("Capítulo copiado para a área de transferência!");
       } catch (err) {
         console.error("Clipboard failed", err);
@@ -152,16 +154,9 @@ const ChapterSection: React.FC<{
           const isHighlighted = !!highlights[verseKey];
           const hasNote = !!verseNotes[verseKey];
 
-          const openNote = (text: string) => onOpenNote(`${chapterRef(chapter)}:${vIdx + 1}`, text);
-
           return (
-            <React.Fragment key={vIdx}>
-            {verse.headings.map((heading, i) => (
-              <h3 key={i} className="pt-4 px-2.5 text-left text-[0.85em] font-bold leading-snug text-gray-700 dark:text-gray-300">
-                <Pieces pieces={heading} onOpenNote={openNote} />
-              </h3>
-            ))}
             <VerseParagraph
+              key={vIdx}
               verseKey={verseKey}
               verse={verse}
               vIdx={vIdx}
@@ -174,18 +169,10 @@ const ChapterSection: React.FC<{
               isHighlighted={isHighlighted}
               hasNote={hasNote}
               isFlashing={flashVerseId === `verse-${verseKey}`}
-              onOpenNote={openNote}
             />
-            </React.Fragment>
           );
         })}
       </article>
-
-      {/* Notice and link required by the licence next to the text */}
-      <footer className="mt-6 px-2.5 text-xs leading-relaxed text-gray-600 dark:text-gray-400">
-        <p className="whitespace-pre-line">{chapter.copyright}</p>
-        <a href="https://www.biblica.com/" target="_blank" rel="noopener noreferrer" className="inline-block py-1 underline">Conheça a Biblica</a>
-      </footer>
 
       {/* Quick Actions Bar */}
       <div className="px-6 py-8">
@@ -245,10 +232,6 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
 
   const isAllHighlighted = Object.keys(selectedVerses).length > 0 &&
     Object.keys(selectedVerses).every(key => highlights[key]);
-
-  /** Footnote of the Bible text being shown. */
-  const [footnote, setFootnote] = useState<{ ref: string; text: string } | null>(null);
-  const openFootnote = useCallback((ref: string, text: string) => setFootnote({ ref, text }), []);
 
   const [favoriteRefs, setFavoriteRefs] = useState<Set<string>>(new Set());
 
@@ -314,11 +297,6 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
   const followScroll = () => {
     if (placeRef.current && placeRef.current.textHeight === textRef.current?.offsetHeight) rememberPlace(placeRef.current.id);
   };
-  /** Last way the reader scrolled, and the position after the last scroll, theirs or the app's. */
-  const directionRef = useRef<1 | -1 | 0>(0);
-  const lastTopRef = useRef(0);
-  /** Side where a chapter is due but would push out one still on screen. */
-  const waitingStepRef = useRef<1 | -1 | null>(null);
   // Grows with every jump, so a slower earlier download cannot replace a later choice
   const navigationRef = useRef(0);
   const failedTargetRef = useRef<{ book: BibleBook; chapterIndex: number; verse?: number } | null>(null);
@@ -386,9 +364,10 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
     }
 
     const ref = formatSelectedRef();
+    const text = formatSelectedText();
 
     try {
-      if ((await toggleFavorite(ref)) === 'added') {
+      if ((await toggleFavorite(ref, text)) === 'added') {
         alert(`Versículos salvos com sucesso!\n\nReferência: ${ref}`);
       } else {
         alert("Seleção removida dos salvos.");
@@ -484,7 +463,7 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
     const ref = formatSelectedRef();
     
     try {
-      await navigator.clipboard.writeText(`${ref}\n\n${text}\n\n${renderedChapters[0].copyright}`);
+      await navigator.clipboard.writeText(`${ref}\n\n${text}\n\n${TEXT_CREDIT}`);
       alert("Versículos copiados para a área de transferência!");
     } catch (err) {
       console.error("Clipboard failed", err);
@@ -512,7 +491,7 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
     if (!await checkAuth()) return;
     const ref = chapterRef(chapter);
     try {
-      const added = (await toggleFavorite(ref)) === 'added';
+      const added = (await toggleFavorite(ref, chapter.verses[0].substring(0, 50) + "...")) === 'added';
       setFavoriteRefs(prev => {
         const next = new Set(prev);
         if (added) next.add(ref); else next.delete(ref);
@@ -529,8 +508,6 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
   const showChapter = useCallback(async (book: BibleBook, chapterIndex: number, verse?: number, flash = true) => {
     const navigation = ++navigationRef.current;
     isFetchingRef.current = true;
-    directionRef.current = 0;
-    waitingStepRef.current = null;
     setLoadFailed(false);
     setFailedStep(null);
     setCurrentTitle(`${book.name} ${chapterIndex + 1}${verse ? `:${verse}` : ''}`);
@@ -572,7 +549,6 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
       if (el) container.scrollTop += el.getBoundingClientRect().top - anchor.top;
       rememberPlace(placeRef.current?.id);
     }
-    lastTopRef.current = container.scrollTop;
     isFetchingRef.current = false;
   }, [renderedChapters]);
 
@@ -587,7 +563,6 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
       // A shorter screen could hide it; otherwise it must not move at all, as when chapters are inserted
       const top = container.clientHeight === place.height ? place.top : Math.min(place.top, container.clientHeight * 0.4);
       container.scrollTop += offsetIn(container, verse) - top;
-      lastTopRef.current = container.scrollTop;
       rememberPlace(verse.id);
     });
     observer.observe(textRef.current!);
@@ -629,19 +604,9 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
   }, [showChapter]);
 
   // --- Infinite Scroll Logic ---
-  /** Adds the chapter after (1) or before (-1) the ones on the page, in place of the one at the other end. */
-  const extend = useCallback(async (step: 1 | -1, asked = false) => {
+  /** Adds the chapter after (1) or before (-1) the ones on the page. */
+  const extend = useCallback(async (step: 1 | -1) => {
     if (isFetchingRef.current || renderedChapters.length === 0) return;
-    // Only a chapter the reader has scrolled past may leave; otherwise short chapters would replace each other endlessly
-    const mustWait = () => {
-      if (asked || renderedChapters.length < MAX_RENDERED_CHAPTERS) return false;
-      const leaving = document.getElementById(`chapter-${renderedChapters[step > 0 ? 0 : renderedChapters.length - 1].key}`);
-      const view = containerRef.current!.getBoundingClientRect();
-      const box = leaving?.getBoundingClientRect();
-      return directionRef.current !== step || Boolean(box && box.bottom > view.top && box.top < view.bottom);
-    };
-    waitingStepRef.current = mustWait() ? step : null;
-    if (waitingStepRef.current) return;
     const edge = step > 0 ? renderedChapters[renderedChapters.length - 1] : renderedChapters[0];
     const target = adjacentChapter(edge.bookAbbrev, edge.chapterIndex, step);
     if (!target) return;
@@ -651,11 +616,6 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
     try {
       const chapter = await loadRenderedChapter(target.book, target.chapterIndex);
       if (navigation !== navigationRef.current) return;
-      if (mustWait()) {
-        waitingStepRef.current = step;
-        isFetchingRef.current = false;
-        return;
-      }
       // Remember where the neighbouring chapter is; the layout effect keeps it there
       const section = document.getElementById(`chapter-${edge.key}`);
       if (section) anchorRef.current = { id: section.id, top: section.getBoundingClientRect().top };
@@ -673,14 +633,6 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
     }
   }, [renderedChapters]);
 
-  const handleScroll = () => {
-    followScroll();
-    const top = containerRef.current!.scrollTop;
-    if (top !== lastTopRef.current) directionRef.current = top > lastTopRef.current ? 1 : -1;
-    lastTopRef.current = top;
-    if (waitingStepRef.current) extend(waitingStepRef.current);
-  };
-
   // Observers for Infinite Scroll
   useEffect(() => {
     const observer = new IntersectionObserver((entries) => {
@@ -693,7 +645,7 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
           }
         }
       });
-    }, { root: containerRef.current, rootMargin: '600px 0px' });
+    }, { root: containerRef.current, rootMargin: '200px' });
 
     if (topSentinelRef.current) observer.observe(topSentinelRef.current);
     if (bottomSentinelRef.current) observer.observe(bottomSentinelRef.current);
@@ -750,23 +702,6 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
 
 
   // --- Navigation Handlers ---
-  /** Moves on when the chapters are too short for scrolling to bring the next one. */
-  const stepButton = (step: 1 | -1) => {
-    const edge = renderedChapters[step > 0 ? renderedChapters.length - 1 : 0];
-    const target = adjacentChapter(edge.bookAbbrev, edge.chapterIndex, step);
-    return target && (
-      <div className="text-center">
-        <button
-          type="button"
-          onClick={() => showChapter(target.book, target.chapterIndex)}
-          className="min-h-11 px-5 rounded-full border border-primary/40 text-sm font-bold text-gold dark:text-primary hover:bg-primary/10"
-        >
-          {step > 0 ? 'Ir para' : 'Voltar para'} {target.book.name} {target.chapterIndex + 1}
-        </button>
-      </div>
-    );
-  };
-
   const openModal = () => {
     setModalStep('BOOKS');
     setSelectedBook(null);
@@ -1159,24 +1094,6 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
         </Modal>
       )}
 
-      {/* Footnote of the Bible text */}
-      {footnote && (
-        <Modal
-          labelledBy="footnote-title"
-          onClose={() => setFootnote(null)}
-          overlayClassName="fixed inset-0 z-50 bg-black/50 flex flex-col justify-end sm:justify-center items-center backdrop-blur-sm animate-in fade-in duration-200 p-4"
-          className="bg-white dark:bg-[#1e1e1e] w-full max-w-md max-h-[60vh] rounded-3xl shadow-2xl p-6 flex flex-col animate-in slide-in-from-bottom duration-300"
-        >
-          <div className="flex items-center justify-between mb-2 shrink-0">
-            <h3 id="footnote-title" className="font-bold text-lg text-[#1c1a0d] dark:text-[#fcfbf8]">Nota de {footnote.ref}</h3>
-            <button type="button" aria-label="Fechar" onClick={() => setFootnote(null)} className="p-2 hover:bg-gray-100 dark:hover:bg-white/5 rounded-full">
-              <span aria-hidden="true" className="material-symbols-outlined text-[#1c1a0d] dark:text-[#fcfbf8]">close</span>
-            </button>
-          </div>
-          <p className="overflow-y-auto font-serif text-lg leading-relaxed text-[#1c1a0d] dark:text-[#e0e0e0]">{footnote.text}</p>
-        </Modal>
-      )}
-
       {/* Note Modal */}
       {noteModalOpen && (
         <Modal
@@ -1260,7 +1177,7 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
       {/* Main Content with Infinite Scroll */}
       <main
         ref={containerRef}
-        onScroll={handleScroll}
+        onScroll={followScroll}
         className="flex-1 overflow-y-auto relative no-scrollbar [overflow-anchor:none]"
       >
         <h1 className="sr-only">Leitura da Bíblia</h1>
@@ -1269,7 +1186,7 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
         <div ref={textRef} className="max-w-2xl mx-auto px-6 py-6 space-y-12">
           <LocalMarksBanner onClaimed={loadMarks} />
           {loadFailed && (
-            <LoadError message="Não foi possível carregar a Bíblia. Verifique sua conexão ou tente de novo em alguns minutos." onRetry={() => {
+            <LoadError message="Não foi possível carregar a Bíblia. Verifique sua conexão." onRetry={() => {
               const target = failedTargetRef.current;
               if (target) showChapter(target.book, target.chapterIndex, target.verse);
             }} />
@@ -1277,9 +1194,8 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
           {!loadFailed && renderedChapters.length === 0 && (
             <p role="status" className="py-20 text-center text-sm">Carregando...</p>
           )}
-          {renderedChapters.length > 0 && failedStep !== -1 && stepButton(-1)}
           {failedStep === -1 && (
-            <LoadError message="Não foi possível carregar o capítulo anterior." onRetry={() => extend(-1, true)} />
+            <LoadError message="Não foi possível carregar o capítulo anterior." onRetry={() => extend(-1)} />
           )}
           {renderedChapters.map((chapter) => (
             <ChapterSection 
@@ -1295,12 +1211,10 @@ const ReadingView: React.FC<ReadingViewProps> = ({ onModalToggle }) => {
               flashVerseId={flashVerseId}
               isFavorite={favoriteRefs.has(chapterRef(chapter))}
               onToggleFavorite={handleToggleFavorite}
-              onOpenNote={openFootnote}
             />
           ))}
-          {renderedChapters.length > 0 && failedStep !== 1 && stepButton(1)}
           {failedStep === 1 && (
-            <LoadError message="Não foi possível carregar o próximo capítulo." onRetry={() => extend(1, true)} />
+            <LoadError message="Não foi possível carregar o próximo capítulo." onRetry={() => extend(1)} />
           )}
         </div>
 

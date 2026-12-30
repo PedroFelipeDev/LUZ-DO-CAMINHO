@@ -86,10 +86,11 @@ All evidence comes from isolated environments with synthetic data. "Migration 00
 
 - **Severity:** HIGH
 - **Status:** FIXED (2026-12-30; was BLOCKED)
-- **Files:** `api/bible.ts`, `services/bibleText.ts`, `services/bibleService.ts`, `services/bibleIndex.json`, `components/ReadingView.tsx`, `components/VerseParagraph.tsx`, `components/JournalView.tsx`, `components/InfoDialogs.tsx`, `services/api.ts`, `vite.config.ts`
-- **Solution:** The owner chose to keep the NVI and accepted Biblica's licence in the YouVersion Platform. The stored text was removed; chapters now come from YouVersion through a server function, with titles, footnotes, copyright notice and link. At most two chapters are on screen, and saved passages keep only the reference. The Bíblia Livre, used for a few hours on this branch, is in commit `fe4f4bb`.
-- **Tests and results:** `bible-text.test.tsx`, `bible-data.test.ts`. Verse numbers of all 1,189 chapters match YouVersion's list for the edition, and one real chapter was read correctly. Browser with invented text: at most two chapters, 0.25 px drift, no reload loop with short chapters. NOT yet tested: the finished screen with the real text, because YouVersion was refusing the key.
-- **Remaining limitations:** Reading needs YouVersion to be available. Its request limit is not published: after roughly 280 requests during development the key was refused for more than 20 minutes, although each refusal says five. Ask YouVersion for the limit before publishing. Passages saved before keep the text they had. The old NVI copy remains in the history of the public repository. YouVersion restricts open AI chat with its content; the assistant receives none of it, but written confirmation is advisable.
+- **Files:** `public/bible/nbv`, `services/bibleIndex.json`, `services/bibleService.ts`, `scripts/import-bible.mjs`, `components/InfoDialogs.tsx`, `components/ReadingView.tsx`, `api/_lib/prompt.ts`, `README.md`
+- **Solution:** The text is now the Biblica Open Nova Bíblia Viva (CC BY-SA 4.0), chosen by the owner. Credit appears in Help, in shared and copied text, and beside the files. The AI does not present quotes as a given translation.
+- **Alternatives examined:** NVI copies on GitHub: none carries permission from Biblica. NVI through the YouVersion Platform: built in commit `585fdf9`, set aside because of an unpublished request limit. Bíblia Livre (CC BY 3.0 BR): more literal, older language, in commit `fe4f4bb`. Bíblia Portuguesa Mundial: unreviewed draft.
+- **Tests and results:** `bible-data.test.ts`: 66 books, 1,189 chapters, 31,105 verses, none empty, credit present. Every verse matches the source file apart from spacing. Browser at 390x844: Psalm 23, John 3:16, scrolling across seven chapters with at most 0.5 px of drift, no console errors.
+- **Remaining limitations:** The translation is freer than the NVI. Judges 5 has one verse more than the NVI and Revelation 12 one fewer. Passages saved before keep the old wording. The NVI text remains in the history of the public repository, and on the live site until publication.
 
 ## LDC-010 - Long press selects and immediately deselects a verse with a mouse
 
